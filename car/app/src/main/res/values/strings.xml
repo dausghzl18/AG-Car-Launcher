@@ -46,4 +46,6 @@
     <string name="look_day">Day and night: always day</string>
     <string name="look_night">Day and night: always night</string>
     <string name="listener_name">Glass TV Car: song and directions</string>
+    <!-- Temporary: shows on the top bar that the v2 test build is the one running. Remove after the test. -->
+    <string name="test_label" translatable="false">CAR V2 TEST</string>
 </resources>

@@ -478,6 +478,12 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         dlp.setMarginStart(px(20));
         top.addView(date, dlp);
+        // Temporary: proves on the screen that the v2 test build is the one running.
+        TextView testLabel = new TextView(this);
+        testLabel.setText(R.string.test_label);
+        style(testLabel, 16, font, look.accent());
+        testLabel.setLetterSpacing(0.08f);
+        top.addView(testLabel);
         quickDock = new LinearLayout(this);
         quickDock.setGravity(Gravity.CENTER_VERTICAL);
         int in = px(4);
