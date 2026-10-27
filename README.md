@@ -94,6 +94,10 @@ home screen or the Home button. For the full Glass TV, plug in a Google TV or An
 Google TV, Xiaomi Mi Box, NVIDIA Shield): the TV becomes the screen and Glass TV is Home. On LG, a version you
 open as an app is in preview in [webos/](webos/README.md).
 
+For Android car head units, [car/](car/README.md) has a separate Car Edition: a dashboard with the time, GPS
+speed, music, navigation and shortcuts. It can be chosen as Home, but it never disables the car's own launcher
+or changes the head unit.
+
 ## Places, or pictures of your own
 
 Places are on from the start. To change how often the picture changes, or to use your own pictures and keep

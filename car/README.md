@@ -1,0 +1,63 @@
+# Glass TV Car Edition
+
+A dashboard for Android car head units (built for 1280x720 landscape touchscreens and 2 GB of RAM), on frosted
+glass: pale by day, dark at night:
+
+- a rail on the left: the car's own launcher, music, navigation, all apps, Settings;
+- the time and date along the top, then a small floating dock (Maps, Waze, Spotify, the head unit's Bluetooth
+  screen, all apps; each only when it is installed) and the day/night button;
+- three cards: **speed** (from the GPS), **music** (opens the music app; ⏮ ⏯ ⏭ control whatever is playing,
+  as the steering wheel buttons do) and **navigation** (opens Waze or Google Maps);
+- a dock of eight app shortcuts, starting with the car's radio, Waze and Spotify when they are installed.
+
+## What it leaves alone
+
+- The car's own launcher is never disabled. Glass TV Car can be *chosen* as Home (Android asks when you press
+  Home, or Settings → Apps → Default apps → Home app); choosing the car's launcher again, or uninstalling
+  Glass TV Car, puts everything back. The rail's first button opens the car's launcher at any time.
+- Its one permission is **location**, asked on screen, for the speedometer. The GPS is read only while the
+  dashboard is in front. The car's own speed would need the MCU or CAN bus, which it does not touch.
+- It runs no background or accessibility service, changes no setting, disables and uninstalls nothing, and
+  doesn't touch the MCU, the radio, the reversing camera, the steering wheel keys or any vehicle service.
+- It doesn't use the network. The navigation card shows a drawing of a map, not a live one.
+- **Notification access** is optional, and only the person can switch it on (Settings → Apps & notifications →
+  Special app access → Notification access → *Glass TV Car: song and directions*). With it, the music card
+  shows the song playing (title, artist, cover, progress; lyrics stay inside Spotify, which doesn't share them)
+  and the navigation card shows the next turn, distance and arrival time from the notification Google Maps or
+  Waze shows while navigating (after pressing **Start**; a route preview posts none). It keeps only that
+  navigation notification and ignores every other one. Switching it off again stops both.
+
+None of the TV steps in [AGENTS.md](../AGENTS.md) (debloat, cache cleaning) apply here.
+
+## Using it
+
+- **Tap** a dock shortcut to open it; **hold** it to change, move or remove it; tap **Add app** to fill a slot.
+- **Hold** the music or navigation card to pick its app.
+- The arrow at the end of the floating dock hides it down to that one arrow; tap it again to bring the dock back.
+- The day/night button cycles **Auto** (day glass 7:00 to 19:00 by the head unit's clock), **Day** and **Night**.
+  It changes only how the dashboard looks, never the screen's brightness or any car setting.
+- With animations switched off in Android's settings, buttons no longer shrink under the finger and the speed
+  dial jumps instead of easing.
+- The rail's first button (a car) opens the car's own launcher. The first tap asks which one it is; **hold** it to
+  choose again. The house in the head unit's own top bar is Android's Home, which opens whatever is set as Home.
+- If the app ever stops, the next start shows the error on screen, for head units without USB debugging.
+- The radio shortcut is found by its name ("Radio", "FM"…) among the head unit's system apps, since its
+  package differs from maker to maker. If it isn't found, add it from **Add app**.
+- Speed is GPS speed: it can differ slightly from the car's own speedometer and needs a view of the sky.
+
+## Building
+
+Needs JDK 17 and Android SDK platform 34 with build-tools 34.0.0 (the same as the TV launcher).
+
+```sh
+cd car
+./gradlew testDebugUnitTest assembleDebug lintDebug
+```
+
+The APK is `car/app/build/outputs/apk/debug/app-debug.apk` (about 120 KB). It needs Android 8 (API 26) or
+newer and targets API 34. It has no AndroidX libraries; lint fails the build if any call needs a newer
+Android than 8.
+
+To install it later, use whatever sideloading the head unit allows (a USB stick and its file manager, or
+`adb install` if its developer options offer it). Removing it is an ordinary uninstall, and nothing else on the
+head unit changes.

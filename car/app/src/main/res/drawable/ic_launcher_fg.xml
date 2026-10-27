@@ -1,0 +1,10 @@
+<!-- A pane of glass with a gauge: the adaptive icon's foreground, inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#2EFFFFFF" android:strokeColor="#D9FFFFFF" android:strokeWidth="2"
+        android:pathData="M38,30h32a8,8 0,0 1,8 8v32a8,8 0,0 1,-8 8h-32a8,8 0,0 1,-8 -8v-32a8,8 0,0 1,8 -8z" />
+    <path android:strokeColor="#FF7FD6E8" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M42,64A14,14 0,1 1,66 64" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M54,57L62,48" />
+</vector>

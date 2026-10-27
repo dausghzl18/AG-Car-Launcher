@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass TV Car Edition: a dashboard with a clock, GPS speed, music and navigation cards and shortcuts, which
+     the person may also pick as Home. Its one permission is location, asked for on the screen, read only while
+     the dashboard is in front. Notification access (song and next turn) is optional and switched on by the
+     person in Settings. It runs no background work of its own, changes no setting and disables nothing, so the head unit's launcher,
+     radio, reversing camera, steering wheel keys and vehicle services stay as they are, and choosing the car's
+     launcher again as Home (or uninstalling this app) puts everything back. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <!-- The speedometer: speed from the GPS. The car's own speed would mean the MCU, which is left alone. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- Android 11+ package visibility: lets the shortcut picker list the apps the car's launcher lists. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- To find the car's own launcher for the "Car home" button. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.GlassCar"
+        android:allowBackup="false"
+        tools:ignore="DataExtractionRules"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:screenOrientation="landscape"
+            tools:ignore="DiscouragedApi"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Offered as Home; Android asks the person which Home to use, nothing is taken over. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Notification access, switched on only by the person in Settings: lets the dashboard show the song
+             playing and the next turn while navigating. It keeps the navigation app's ongoing notification
+             and ignores every other one. -->
+        <service
+            android:name=".MediaListener"
+            android:label="@string/listener_name"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
