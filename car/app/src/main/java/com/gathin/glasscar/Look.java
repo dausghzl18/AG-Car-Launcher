@@ -16,9 +16,21 @@ final class Look {
     private static final int DAY_INK = 0x0E1628, NIGHT_INK = 0xFFFFFF;
 
     final boolean day;
+    /** Over the full-screen map: panes tinted enough to read over streets and labels. */
+    final boolean overMap;
 
     Look(boolean day) {
+        this(day, false);
+    }
+
+    private Look(boolean day, boolean overMap) {
         this.day = day;
+        this.overMap = overMap;
+    }
+
+    /** The same look, for glass over the full-screen map. */
+    Look overMap() {
+        return new Look(day, true);
     }
 
     static boolean isDay(int mode, int minuteOfDay) {
@@ -54,9 +66,15 @@ final class Look {
         return day ? 0xFF0B6E80 : 0xFF7FD6E8;
     }
 
-    /** The pane's own tint under its sheen: none at night, milky white by day. */
+    /** The pane's own tint under its sheen: none at night, milky white by day; stronger over the map. */
     int paneBase() {
+        if (overMap) return day ? 0xD9F2F5F9 : 0xC70E1420;
         return day ? 0x80FFFFFF : 0;
+    }
+
+    /** Over the map, the shade behind the clock and date, fading down to nothing. */
+    int scrim() {
+        return day ? 0xE6F2F5F9 : 0xD90A0E18;
     }
 
     int sheenTop() {

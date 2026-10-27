@@ -78,6 +78,31 @@
     <string name="prayer_rules_sea">Worked out from where the car is: Fajr at 20°, Isha at 18°, as in Singapore, Brunei and Indonesia. The official table can differ by a minute or two.</string>
     <string name="prayer_rules_mwl">Worked out from where the car is, by the Muslim World League\'s rules (Fajr 18°, Isha 17°). Your local mosque\'s table may differ.</string>
 
+    <string name="map_full">Full-screen map</string>
+    <string name="map_cards">Back to the cards</string>
+    <string name="map_heading_up">Map turns with the car. Tap for north up</string>
+    <string name="map_north_up">North up. Tap to turn the map with the car</string>
+    <string name="map_recenter">Back to the car</string>
+    <string name="map_allow">Tap to allow location</string>
+    <string name="map_gps_off">Location is off. Tap to turn it on</string>
+    <string name="map_waiting">Waiting for GPS…</string>
+    <string name="map_waiting_sats">Waiting for GPS · satellites %1$d/%2$d</string>
+    <string name="map_offline">Offline · saved map</string>
+    <string name="map_menu">Map</string>
+    <string name="map_info">Map info</string>
+    <string name="info_android">Android %1$s (API %2$d) · %3$s %4$s</string>
+    <string name="info_location_yes">Location permission: allowed</string>
+    <string name="info_location_no">Location permission: not allowed</string>
+    <string name="info_providers">Location providers: %1$s</string>
+    <string name="info_satellites">GPS satellites (used in the fix / seen): %1$d / %2$d</string>
+    <string name="info_no_satellites">GPS satellites: no report yet</string>
+    <string name="info_fix">Last fix: %1$s, %2$d s ago, ±%3$d m, %4$d km/h, heading %5$d°</string>
+    <string name="info_no_fix">Last fix: none yet</string>
+    <string name="info_tiles">Map tiles (OpenStreetMap, %1$s): %2$s</string>
+    <string name="info_online">online</string>
+    <string name="info_offline">offline, saved tiles only</string>
+    <string name="speed_kmh">%1$d km/h</string>
+
     <!-- Temporary: shows on the top bar that the test build is the one running. Remove after the test. -->
-    <string name="test_label" translatable="false">CAR V2.1 TEST</string>
+    <string name="test_label" translatable="false">CAR V2.2 TEST</string>
 </resources>

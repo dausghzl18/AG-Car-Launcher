@@ -24,6 +24,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.location.GnssStatus;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -41,10 +42,12 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
+import android.graphics.Outline;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
@@ -57,6 +60,7 @@ import android.widget.Toast;
 
 import org.json.JSONException;
 
+import java.io.File;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -77,8 +81,9 @@ import java.util.function.ToIntFunction;
  * person), the music card shows the song playing and the navigation card the next turn; see MediaListener.
  *
  * The glass is pale by day and dark at night, by the device's own clock unless the person picks one; see Look.
- * The prayer times are worked out on the head unit (PrayerTimes); the weather is the one thing fetched from the
- * network (Weather), and only while the dashboard is in front.
+ * The prayer times are worked out on the head unit (PrayerTimes); the weather (Weather) and the live map's tiles
+ * (TileCache) are fetched from the network, and only while the dashboard is in front. The navigation card holds a
+ * live map that follows the car (LiveMap); full screen, the map is the backdrop and the cards make way for it.
  *
  * Everything is sized from the screen in pixels, in units of 1/720 of a 1280x720 screen, so it looks the same
  * whatever density the head unit reports.
@@ -106,6 +111,8 @@ public class MainActivity extends Activity {
     private static final long WEATHER_RETRY_MS = 5 * 60_000L;
     /** The place is saved again when the car has moved this far: prayer times shift a minute in about 25 km. */
     private static final float PLACE_MOVE_M = 2_000;
+    private static final String KEY_MAP_FULL = "map_full";
+    private static final String KEY_MAP_HEADING = "map_heading_up";
     private static final int[] PRAYER_NAMES = {R.string.prayer_imsak, R.string.prayer_fajr, R.string.prayer_sunrise,
             R.string.prayer_dhuhr, R.string.prayer_asr, R.string.prayer_maghrib, R.string.prayer_isha};
     /** Auto look: checked again at the next change, and at least this often, in case the clock was set. */
@@ -145,6 +152,22 @@ public class MainActivity extends Activity {
     private LinearLayout prayerRow;
     /** The cards' height, set by render() before the cards are made. */
     private int cardsH;
+    private TileCache tileCache;
+    private LiveMap liveMap;
+    private TextView mapStatus, mapSpeed;
+    private View recenterButton;
+    private boolean mapFull, mapHeadingUp;
+    private Location lastLocation;
+    private int satellitesUsed = -1, satellitesSeen;
+    private final GnssStatus.Callback gnssCallback = new GnssStatus.Callback() {
+        @Override
+        public void onSatelliteStatusChanged(GnssStatus status) {
+            int used = 0;
+            for (int i = 0; i < status.getSatelliteCount(); i++) if (status.usedInFix(i)) used++;
+            satellitesUsed = used;
+            satellitesSeen = status.getSatelliteCount();
+        }
+    };
     private final Runnable prayerTick = new Runnable() {
         @Override
         public void run() {
@@ -212,10 +235,12 @@ public class MainActivity extends Activity {
     private final Runnable staleCheck = new Runnable() {
         @Override
         public void run() {
-            if (listening && SystemClock.elapsedRealtime() - lastFix > FIX_STALE_MS) {
-                if (gauge != null) gauge.setSpeed(-1f);
+            if (listening && fixStale()) {
+                setGauge(-1f);
                 setSpeedStatus(R.string.gps_waiting);
+                if (liveMap != null) liveMap.setStale(true);
             }
+            updateMapStatus();
             if (listening) handler.postDelayed(this, 1000);
         }
     };
@@ -227,9 +252,12 @@ public class MainActivity extends Activity {
         @Override
         public void onLocationChanged(Location location) {
             lastFix = SystemClock.elapsedRealtime();
+            lastLocation = location;
             onPlace(location);
-            if (gauge != null) gauge.setSpeed(location.hasSpeed() ? location.getSpeed() * 3.6f : 0f);
+            setGauge(location.hasSpeed() ? location.getSpeed() * 3.6f : 0f);
             setSpeedStatus(R.string.gps_live);
+            if (liveMap != null) liveMap.onFix(location);
+            updateMapStatus();
         }
 
         @Override
@@ -240,12 +268,15 @@ public class MainActivity extends Activity {
         @Override
         public void onProviderEnabled(String provider) {
             setSpeedStatus(R.string.gps_waiting);
+            updateMapStatus();
         }
 
         @Override
         public void onProviderDisabled(String provider) {
-            if (gauge != null) gauge.setSpeed(-1f);
+            setGauge(-1f);
             setSpeedStatus(R.string.gps_off);
+            if (liveMap != null) liveMap.setStale(true);
+            updateMapStatus();
         }
     };
 
@@ -260,6 +291,15 @@ public class MainActivity extends Activity {
         loadCardApps();
         lookMode = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_LOOK, Look.AUTO);
         loadPlace();
+        mapFull = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_MAP_FULL, false);
+        mapHeadingUp = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_MAP_HEADING, false);
+        String version = "?";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            // Only names the app in the map's requests.
+        }
+        tileCache = new TileCache(new File(getCacheDir(), "tiles"), version);
         findBluetooth();
         root = new FrameLayout(this);
         root.setClipChildren(false); // the glass panes cast their shadows outside their bounds
@@ -302,6 +342,7 @@ public class MainActivity extends Activity {
         resumed = false;
         stopSpeed();
         stopMedia();
+        tileCache.cancel();
         handler.removeCallbacksAndMessages(null);
         super.onPause();
     }
@@ -329,6 +370,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         dismissDialog();
+        tileCache.close();
         super.onDestroy();
     }
 
@@ -481,8 +523,17 @@ public class MainActivity extends Activity {
 
     private void render() {
         u = Math.min(laidW / 1280f, laidH / 720f);
-        look = currentLook();
+        look = mapFull ? currentLook().overMap() : currentLook();
         reducedMotion = !ValueAnimator.areAnimatorsEnabled();
+        // The views made last time go; the map hands its view of the car on to the new one.
+        LiveMap oldMap = liveMap;
+        liveMap = null;
+        gauge = null;
+        speedStatus = null;
+        musicName = musicSub = navName = navHint = turnTitle = turnText = mapStatus = mapSpeed = null;
+        musicIcon = musicArt = navIcon = playPause = turnIcon = null;
+        songProgress = null;
+        turnBox = recenterButton = null;
         root.removeAllViews();
         root.setBackground(new Backdrop(look));
         int pad = px(20), gap = px(18);
@@ -573,14 +624,28 @@ public class MainActivity extends Activity {
         // Middle: the three cards.
         int cardsY = stripY + stripH + px(14);
         cardsH = dockY - gap - cardsY;
-        place(speedCard(), x0, cardsY, cardW, cardsH);
-        place(musicCard(), x0 + cardW + gap, cardsY, cardW, cardsH);
-        place(navCard(), x0 + 2 * (cardW + gap), cardsY, cw - 2 * (cardW + gap), cardsH);
+        if (mapFull) {
+            // The map behind all the glass, the car in the middle of the space the cards leave.
+            LiveMap map = newLiveMap(oldMap);
+            map.setAnchor((x0 + cw / 2f) / laidW, (cardsY + cardsH / 2f) / laidH);
+            root.addView(map, 0, new FrameLayout.LayoutParams(laidW, laidH));
+            // A shade under the clock and date, which have no pane of their own.
+            View scrim = new View(this);
+            scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[] {look.scrim(), look.scrim() & 0x00FFFFFF}));
+            root.addView(scrim, 1, new FrameLayout.LayoutParams(laidW, pad + topH + px(24)));
+            mapOverlays(x0, cardsY, cw, cardsH, cardW);
+        } else {
+            place(speedCard(), x0, cardsY, cardW, cardsH);
+            place(musicCard(), x0 + cardW + gap, cardsY, cardW, cardsH);
+            place(navCard(oldMap), x0 + 2 * (cardW + gap), cardsY, cw - 2 * (cardW + gap), cardsH);
+        }
 
         refreshTiles();
         refreshCards();
         startSpeed();
         startMedia();
+        updateMapStatus();
         if (resumed) scheduleLookCheck();
     }
 
@@ -784,7 +849,7 @@ public class MainActivity extends Activity {
         return button;
     }
 
-    private View navCard() {
+    private View navCard(LiveMap oldMap) {
         LinearLayout card = card(R.string.navigation);
         card.setStateListAnimator(pressScale());
         card.setOnClickListener(v -> openNav());
@@ -793,15 +858,57 @@ public class MainActivity extends Activity {
             return true;
         });
 
+        // The live map, with the drawing of one under it while there is no tile to show.
         FrameLayout map = new FrameLayout(this);
         map.setBackground(new MapArt(px(20), u));
-        map.setPadding(px(12), px(12), px(12), px(12));
-        map.setClipChildren(false); // room in the padding for the turn pane's shadow
+        int radius = px(20);
+        map.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        map.setClipToOutline(true);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         mlp.topMargin = px(14);
         card.addView(map, mlp);
+        LiveMap live = newLiveMap(oldMap);
+        live.setOnClickListener(v -> openNav());
+        map.addView(live, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // The next turn, from the navigation app's own notification, on a pane over the map.
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+        tlp.setMargins(px(10), px(10), px(10), 0);
+        map.addView(turnPane(), tlp);
+
+        LinearLayout controls = new LinearLayout(this);
+        recenterButton = mapButton(R.drawable.ic_my_location, R.string.map_recenter, v -> recenterMap());
+        controls.addView(recenterButton);
+        View full = mapButton(R.drawable.ic_fullscreen, R.string.map_full, v -> setMapFull(true));
+        ((LinearLayout.LayoutParams) full.getLayoutParams()).setMarginStart(px(8));
+        controls.addView(full);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        clp.setMargins(0, 0, px(10), px(10));
+        map.addView(controls, clp);
+
+        mapStatus = mapChip(15);
+        mapStatus.setMaxWidth(px(230));
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        slp.setMargins(px(10), 0, 0, px(30));
+        map.addView(mapStatus, slp);
+        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        alp.setMargins(px(10), 0, 0, px(8));
+        map.addView(attribution(), alp);
+        recenterButton.setVisibility(live.following() ? View.GONE : View.VISIBLE);
+        return navCardRow(card);
+    }
+
+    /** The next turn, from the navigation app's own notification, on a pane over the map. */
+    private View turnPane() {
         LinearLayout box = new LinearLayout(this);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setBackground(new GlassDrawable(px(18), stroke(), 0xD9121827, look).shadow(px(8), px(3)));
@@ -825,10 +932,12 @@ public class MainActivity extends Activity {
         turnText.setEllipsize(TextUtils.TruncateAt.END);
         turnLines.addView(turnText);
         box.addView(turnLines, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        map.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
         turnBox = box;
+        return box;
+    }
 
+    /** The navigation app's icon and name under the map. */
+    private View navCardRow(LinearLayout card) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         navIcon = new ImageView(this);
@@ -966,7 +1075,7 @@ public class MainActivity extends Activity {
     }
 
     private void startMedia() {
-        if (musicName == null || !resumed) return;
+        if (laidW == 0 || !resumed) return;
         MediaListener.setNavPackages(navPackages());
         MediaListener.onTurnChanged = this::showTurn;
         showTurn();
@@ -1085,6 +1194,7 @@ public class MainActivity extends Activity {
         MediaListener.Turn turn = MediaListener.turn;
         if (turn == null) {
             turnBox.setVisibility(View.GONE);
+            if (navHint == null) return;
             boolean access = hasNotificationAccess();
             navHint.setText(access ? R.string.tap_to_navigate : R.string.turns_allow);
             navHint.setTextColor(access ? look.ink(0x80) : look.accent());
@@ -1102,6 +1212,7 @@ public class MainActivity extends Activity {
         }
         turnIcon.setImageDrawable(arrow);
         turnIcon.setVisibility(arrow == null ? View.GONE : View.VISIBLE);
+        if (navHint == null) return;
         navHint.setText(TextUtils.isEmpty(turn.sub) ? getString(R.string.navigating) : turn.sub);
         navHint.setTextColor(look.ink(0xB3));
     }
@@ -1315,14 +1426,14 @@ public class MainActivity extends Activity {
     }
 
     private void startSpeed() {
-        if (gauge == null || listening || !resumed) return;
+        if (laidW == 0 || listening || !resumed) return;
         if (!hasLocation()) {
-            gauge.setSpeed(-1f);
+            setGauge(-1f);
             setSpeedStatus(R.string.gps_allow);
             return;
         }
         if (!gpsOn()) {
-            gauge.setSpeed(-1f);
+            setGauge(-1f);
             setSpeedStatus(R.string.gps_off);
             return;
         }
@@ -1331,11 +1442,18 @@ public class MainActivity extends Activity {
                     Looper.getMainLooper());
             listening = true;
             lastFix = 0;
-            gauge.setSpeed(-1f);
+            setGauge(-1f);
             setSpeedStatus(R.string.gps_waiting);
             handler.postDelayed(staleCheck, 1000);
         } catch (SecurityException | IllegalArgumentException e) {
             setSpeedStatus(R.string.gps_off);
+            return;
+        }
+        try {
+            // How many satellites the GPS sees: shown while it waits for a fix, and in Map info.
+            locations.registerGnssStatusCallback(gnssCallback, handler);
+        } catch (SecurityException | IllegalArgumentException e) {
+            satellitesUsed = -1;
         }
     }
 
@@ -1343,6 +1461,20 @@ public class MainActivity extends Activity {
         if (!listening) return;
         listening = false;
         locations.removeUpdates(speedListener);
+        locations.unregisterGnssStatusCallback(gnssCallback);
+    }
+
+    private boolean fixStale() {
+        return lastFix == 0 || SystemClock.elapsedRealtime() - lastFix > FIX_STALE_MS;
+    }
+
+    /** The speed on the dial, and on the full-screen map's chip; -1 when it isn't known. */
+    private void setGauge(float kmh) {
+        if (gauge != null) gauge.setSpeed(kmh);
+        if (mapSpeed != null) {
+            mapSpeed.setText(kmh < 0 ? "– " + getString(R.string.kmh)
+                    : getString(R.string.speed_kmh, Math.round(kmh)));
+        }
     }
 
     private void setSpeedStatus(int text) {
@@ -1615,6 +1747,208 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         nlp.topMargin = px(14);
         panel.addView(note, nlp);
+        panel.addView(action(getString(R.string.cancel), v -> dismissDialog()), actionParams(px(16)));
+    }
+
+    // ---- The live map ----
+
+    private LiveMap newLiveMap(LiveMap old) {
+        LiveMap map = new LiveMap(this, tileCache, u, !look.day, reducedMotion);
+        map.takeOver(old);
+        if (old == null && lastLocation != null) map.onFix(lastLocation);
+        if (old == null && hasPlace) map.showPlace(placeLat, placeLon);
+        map.setStale(!listening || fixStale());
+        map.setHeadingUp(mapHeadingUp);
+        map.setListener(following -> {
+            if (recenterButton != null) recenterButton.setVisibility(following ? View.GONE : View.VISIBLE);
+        });
+        map.setOnLongClickListener(v -> {
+            showMapMenu();
+            return true;
+        });
+        liveMap = map;
+        return map;
+    }
+
+    /**
+     * Full screen: the turn pane top left, the speed and the map's state bottom left, the map's buttons on the
+     * right, the credit bottom right, all inside the space between the strip and the dock.
+     */
+    private void mapOverlays(int x, int y, int w, int h, int paneW) {
+        View turn = turnPane();
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(paneW + px(40),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = x;
+        tlp.topMargin = y;
+        root.addView(turn, tlp);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        buttons.setClipChildren(false);
+        buttons.addView(mapButton(R.drawable.ic_fullscreen_exit, R.string.map_cards, v -> setMapFull(false)));
+        ImageView heading = mapButton(headingIcon(), headingLabel(), null);
+        heading.setOnClickListener(v -> {
+            mapHeadingUp = !mapHeadingUp;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_MAP_HEADING, mapHeadingUp).apply();
+            if (liveMap != null) liveMap.setHeadingUp(mapHeadingUp);
+            heading.setImageResource(headingIcon());
+            heading.setContentDescription(getString(headingLabel()));
+        });
+        buttons.addView(heading);
+        recenterButton = mapButton(R.drawable.ic_my_location, R.string.map_recenter, v -> recenterMap());
+        buttons.addView(recenterButton);
+        for (int i = 1; i < buttons.getChildCount(); i++) {
+            ((LinearLayout.LayoutParams) buttons.getChildAt(i).getLayoutParams()).topMargin = px(12);
+        }
+        recenterButton.setVisibility(liveMap != null && !liveMap.following() ? View.VISIBLE : View.GONE);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        blp.topMargin = y;
+        blp.rightMargin = laidW - (x + w);
+        root.addView(buttons, blp);
+
+        mapSpeed = mapChip(30);
+        mapSpeed.setTypeface(fontLight);
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        sp.leftMargin = x;
+        sp.topMargin = y + h - px(60);
+        root.addView(mapSpeed, sp);
+        setGauge(listening && !fixStale() && lastLocation != null && lastLocation.hasSpeed()
+                ? lastLocation.getSpeed() * 3.6f : -1f);
+
+        mapStatus = mapChip(17);
+        FrameLayout.LayoutParams st = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        st.leftMargin = x;
+        st.topMargin = y + h - px(60) - px(56);
+        root.addView(mapStatus, st);
+
+        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        alp.rightMargin = laidW - (x + w);
+        alp.topMargin = y + h - px(22);
+        root.addView(attribution(), alp);
+    }
+
+    /** Glass that stays readable over the map: pale by day, dark by night. */
+    private GlassDrawable mapGlass(float radius) {
+        return new GlassDrawable(radius, stroke(), look.day ? 0 : 0xC0121827, look).shadow(px(8), px(3));
+    }
+
+    private ImageView mapButton(int icon, int label, View.OnClickListener click) {
+        ImageView b = dockButton(getDrawable(icon), true, getString(label), click);
+        b.setBackground(mapGlass(touchTarget() / 2f));
+        return b;
+    }
+
+    private TextView mapChip(float size) {
+        TextView chip = new TextView(this);
+        style(chip, size, font, look.ink(0xFF));
+        chip.setMaxLines(1);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setBackground(mapGlass(px(16)));
+        chip.setPadding(px(14), px(6), px(14), px(6));
+        chip.setOnClickListener(v -> askLocation());
+        return chip;
+    }
+
+    /** OpenStreetMap's credit, which its tiles must carry, on the map and never under anything. */
+    private TextView attribution() {
+        TextView t = new TextView(this);
+        t.setText(TileCache.ATTRIBUTION);
+        style(t, 12, font, look.day ? 0xFF333333 : 0xFFDDDDDD);
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(look.day ? 0xB3FFFFFF : 0xB3000000);
+        back.setCornerRadius(px(6));
+        t.setBackground(back);
+        t.setPadding(px(6), px(1), px(6), px(2));
+        t.setMaxLines(1);
+        return t;
+    }
+
+    private int headingIcon() {
+        return mapHeadingUp ? R.drawable.ic_heading_up : R.drawable.ic_north_up;
+    }
+
+    private int headingLabel() {
+        return mapHeadingUp ? R.string.map_heading_up : R.string.map_north_up;
+    }
+
+    private void recenterMap() {
+        if (liveMap != null) liveMap.recenter();
+    }
+
+    private void setMapFull(boolean full) {
+        mapFull = full;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_MAP_FULL, full).apply();
+        render();
+    }
+
+    /** Why the map shows no live car, if it doesn't: no permission, location off, no fix yet, or no internet. */
+    private void updateMapStatus() {
+        if (mapStatus == null) return;
+        String text = null;
+        if (!hasLocation()) {
+            text = getString(R.string.map_allow);
+        } else if (!gpsOn()) {
+            text = getString(R.string.map_gps_off);
+        } else if (fixStale()) {
+            text = satellitesUsed >= 0 ? getString(R.string.map_waiting_sats, satellitesUsed, satellitesSeen)
+                    : getString(R.string.map_waiting);
+        } else if (tileCache.offline()) {
+            text = getString(R.string.map_offline);
+        }
+        mapStatus.setText(text);
+        mapStatus.setVisibility(text == null ? View.GONE : View.VISIBLE);
+    }
+
+    private void showMapMenu() {
+        LinearLayout panel = openDialog(getString(R.string.map_menu), px(520), ViewGroup.LayoutParams.WRAP_CONTENT);
+        panel.addView(action(getString(R.string.choose_nav),
+                v -> showPicker(getString(R.string.choose_nav), cn -> setCardApp(KEY_NAV, cn))), actionParams(0));
+        panel.addView(action(getString(R.string.map_info), v -> showMapInfo()), actionParams(px(12)));
+        panel.addView(action(getString(R.string.cancel), v -> dismissDialog()), actionParams(px(12)));
+    }
+
+    /** What the head unit offers the map, read off the screen: there may be no USB debugging to ask it. */
+    private void showMapInfo() {
+        LinearLayout panel = openDialog(getString(R.string.map_info), px(940), ViewGroup.LayoutParams.WRAP_CONTENT);
+        List<String> lines = new ArrayList<>();
+        lines.add(getString(R.string.info_android, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.MANUFACTURER,
+                Build.MODEL));
+        lines.add(getString(hasLocation() ? R.string.info_location_yes : R.string.info_location_no));
+        StringBuilder providers = new StringBuilder();
+        if (locations != null) {
+            for (String name : locations.getAllProviders()) {
+                boolean on;
+                try {
+                    on = locations.isProviderEnabled(name);
+                } catch (RuntimeException e) {
+                    on = false;
+                }
+                if (providers.length() > 0) providers.append(", ");
+                providers.append(name).append(on ? " (on)" : " (off)");
+            }
+        }
+        lines.add(getString(R.string.info_providers, providers.length() == 0 ? "none" : providers.toString()));
+        lines.add(satellitesUsed >= 0 ? getString(R.string.info_satellites, satellitesUsed, satellitesSeen)
+                : getString(R.string.info_no_satellites));
+        Location l = lastLocation;
+        if (l != null) {
+            lines.add(getString(R.string.info_fix, l.getProvider(),
+                    (int) ((SystemClock.elapsedRealtime() - lastFix) / 1000), Math.round(l.getAccuracy()),
+                    Math.round(l.hasSpeed() ? l.getSpeed() * 3.6f : 0f), Math.round(l.getBearing())));
+        } else {
+            lines.add(getString(R.string.info_no_fix));
+        }
+        lines.add(getString(R.string.info_tiles, getString(tileCache.offline() ? R.string.info_offline
+                : R.string.info_online), tileCache.stats()));
+        TextView body = new TextView(this);
+        body.setText(TextUtils.join("\n", lines));
+        body.setLineSpacing(px(6), 1f);
+        style(body, 18, font, 0xDDFFFFFF);
+        panel.addView(body);
         panel.addView(action(getString(R.string.cancel), v -> dismissDialog()), actionParams(px(16)));
     }
 

@@ -9,7 +9,8 @@ glass: pale by day, dark at night:
 - a strip under them: the **weather** where the car is (now, today's high and low, or the chance of rain) and
   the day's five **prayer times**, the next one lit; tap the prayer times for the whole day, Imsak to Isyak;
 - three cards: **speed** (from the GPS), **music** (opens the music app; ⏮ ⏯ ⏭ control whatever is playing,
-  as the steering wheel buttons do) and **navigation** (opens Waze or Google Maps);
+  as the steering wheel buttons do) and **navigation**: a live map that follows the car (tap it to open Waze or
+  Google Maps);
 - a dock of eight app shortcuts, starting with the car's radio, Waze and Spotify when they are installed.
 
 ## What it leaves alone
@@ -21,9 +22,15 @@ glass: pale by day, dark at night:
   while the dashboard is in front; the last place is kept so prayer times show before a new fix. The car's own speed would need the MCU or CAN bus, which it does not touch.
 - It runs no background or accessibility service, changes no setting, disables and uninstalls nothing, and
   doesn't touch the MCU, the radio, the reversing camera, the steering wheel keys or any vehicle service.
-- Its only network use is the weather: every 30 minutes while the dashboard is in front, it asks
-  [Open-Meteo](https://open-meteo.com) (free, no account) with the place rounded to about a kilometre. With no
-  internet the last weather stays, marked with its age. The navigation card shows a drawing of a map, not a live one.
+- Its network use is the weather and the map, only while the dashboard is in front. The weather comes every 30
+  minutes from [Open-Meteo](https://open-meteo.com) (free, no account), asked with the place rounded to about a
+  kilometre; with no internet the last weather stays, marked with its age.
+- The map's tiles come from OpenStreetMap's own server, under its
+  [tile usage policy](https://operations.osmfoundation.org/policies/tiles/): only the tiles on screen, never an
+  area ahead of time; the app names itself in its requests; each tile is kept on disk as long as the server says
+  (7 days at least, up to 50 MB in all) and checked again with its ETag after that; "© OpenStreetMap
+  contributors" is always on the map. Roads already driven draw without the network; elsewhere, offline, the map
+  shows the coarser tiles it has, and a chip says **Offline · saved map**.
 - The prayer times are worked out on the head unit, with no network. In Malaysia (time zone Kuala Lumpur or
   Kuching) they follow JAKIM's rules (Subuh and Isyak at 18°, Shafi'i Asar), checked against JAKIM's 2026
   e-Solat tables for WLY01 and SGR01: each time is the same minute or up to two minutes later, and on about one
@@ -39,6 +46,15 @@ glass: pale by day, dark at night:
 None of the TV steps in [AGENTS.md](../AGENTS.md) (debloat, cache cleaning) apply here.
 
 ## Using it
+
+- **The map**: the car stays in the middle while the map moves under it; the zoom follows the speed (closer in
+  town, further out above 60 and 90 km/h). **Drag** it to look around; the ◎ button brings it back to the car.
+  The ⛶ button makes it **full screen**: the map is the backdrop, the cards make way, and the clock, weather,
+  prayer times, rail and docks stay on top, on darker (or, by day, more frosted) glass. In full screen the arrow
+  or compass button turns the map **with the car** (the road ahead pointing up, from the GPS direction above
+  5 km/h) or keeps **north up**. **Hold** the map for its menu: the navigation app, and **Map info** (the Android
+  version, the location providers, GPS satellites, the last fix and the map's cache), for head units without USB
+  debugging. At night the map is darkened to match the glass.
 
 - **Tap** a dock shortcut to open it; **hold** it to change, move or remove it; tap **Add app** to fill a slot.
 - **Hold** the music or navigation card to pick its app.
