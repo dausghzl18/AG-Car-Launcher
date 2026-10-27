@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glass TV Car Edition: a dashboard with a clock, GPS speed, music and navigation cards and shortcuts, which
-     the person may also pick as Home. Its one permission is location, asked for on the screen, read only while
+<!-- Glass TV Car Edition: a dashboard with a clock, weather, prayer times, GPS speed, music and navigation cards
+     and shortcuts, which the person may also pick as Home. It asks for location on the screen, read only while
      the dashboard is in front. Notification access (song and next turn) is optional and switched on by the
      person in Settings. It runs no background work of its own, changes no setting and disables nothing, so the head unit's launcher,
      radio, reversing camera, steering wheel keys and vehicle services stay as they are, and choosing the car's
@@ -14,6 +14,8 @@
     <!-- The speedometer: speed from the GPS. The car's own speed would mean the MCU, which is left alone. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- The weather, from Open-Meteo, while the dashboard is in front. Prayer times are worked out offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Android 11+ package visibility: lets the shortcut picker list the apps the car's launcher lists. -->
     <queries>

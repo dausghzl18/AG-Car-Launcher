@@ -55,24 +55,30 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
+
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 
 /**
  * Glass TV Car Edition: a dashboard on frosted glass. A rail of quick buttons on the left, the time and date
- * on top with a small floating dock (Maps, Waze, Spotify, Bluetooth, all apps) and the day/night button, three
- * cards (GPS speed, music, navigation) and a dock of eight app shortcuts. It opens as an app
+ * on top with a small floating dock (Maps, Waze, Spotify, Bluetooth, all apps) and the day/night button, a strip
+ * with the weather and the day's prayer times, three cards (GPS speed, music, navigation) and a dock of eight app
+ * shortcuts. It opens as an app
  * from the car's own launcher, or as the Home screen when the person picks it as Home; the car's launcher
  * stays installed and enabled either way, and the rail's first button opens it. It only starts other apps'
  * activities and sends the media keys any steering wheel sends. With Notification access (switched on by the
  * person), the music card shows the song playing and the navigation card the next turn; see MediaListener.
  *
  * The glass is pale by day and dark at night, by the device's own clock unless the person picks one; see Look.
+ * The prayer times are worked out on the head unit (PrayerTimes); the weather is the one thing fetched from the
+ * network (Weather), and only while the dashboard is in front.
  *
  * Everything is sized from the screen in pixels, in units of 1/720 of a 1280x720 screen, so it looks the same
  * whatever density the head unit reports.
@@ -88,6 +94,20 @@ public class MainActivity extends Activity {
     private static final String KEY_CRASH = "last_crash";
     private static final String KEY_LOOK = "look";
     private static final String KEY_DOCK_OPEN = "dock_open";
+    /** The last place the car was seen, "lat,lon": prayer times and weather keep working before a new fix. */
+    private static final String KEY_PLACE = "place";
+    private static final String KEY_WEATHER = "weather";
+    private static final String KEY_WEATHER_AT = "weather_at";
+    private static final String KEY_WEATHER_PLACE = "weather_place";
+    /** The weather is fetched again after this long, or when the car has gone this far from where it was fetched. */
+    private static final long WEATHER_EVERY_MS = 30 * 60_000L;
+    private static final float WEATHER_MOVE_M = 10_000;
+    /** A failed fetch is not tried again by itself sooner than this; a tap tries at once. */
+    private static final long WEATHER_RETRY_MS = 5 * 60_000L;
+    /** The place is saved again when the car has moved this far: prayer times shift a minute in about 25 km. */
+    private static final float PLACE_MOVE_M = 2_000;
+    private static final int[] PRAYER_NAMES = {R.string.prayer_imsak, R.string.prayer_fajr, R.string.prayer_sunrise,
+            R.string.prayer_dhuhr, R.string.prayer_asr, R.string.prayer_maghrib, R.string.prayer_isha};
     /** Auto look: checked again at the next change, and at least this often, in case the clock was set. */
     private static final long LOOK_CHECK_MS = 15 * 60_000L;
     private static final int REQUEST_LOCATION = 1;
@@ -114,6 +134,33 @@ public class MainActivity extends Activity {
     private LinearLayout quickDock;
     /** The head unit's own Bluetooth screen: null until looked for, "" when there is none. */
     private String bluetoothApp;
+    private double placeLat, placeLon;
+    private boolean hasPlace;
+    private Weather weather;
+    private double weatherLat, weatherLon;
+    private boolean weatherLoading;
+    private long weatherTried;
+    private ImageView weatherIcon;
+    private TextView weatherTemp, weatherText;
+    private LinearLayout prayerRow;
+    /** The cards' height, set by render() before the cards are made. */
+    private int cardsH;
+    private final Runnable prayerTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed) return;
+            showPrayers(); // the next prayer moves on, and at midnight the day changes
+            handler.postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000 + 500);
+        }
+    };
+    private final Runnable weatherTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed) return;
+            if (weatherDue() && System.currentTimeMillis() - weatherTried > WEATHER_RETRY_MS) fetchWeather();
+            handler.postDelayed(this, WEATHER_RETRY_MS);
+        }
+    };
     private final Runnable lookTick = new Runnable() {
         @Override
         public void run() {
@@ -180,6 +227,7 @@ public class MainActivity extends Activity {
         @Override
         public void onLocationChanged(Location location) {
             lastFix = SystemClock.elapsedRealtime();
+            onPlace(location);
             if (gauge != null) gauge.setSpeed(location.hasSpeed() ? location.getSpeed() * 3.6f : 0f);
             setSpeedStatus(R.string.gps_live);
         }
@@ -211,6 +259,7 @@ public class MainActivity extends Activity {
         slots = loadSlots();
         loadCardApps();
         lookMode = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_LOOK, Look.AUTO);
+        loadPlace();
         findBluetooth();
         root = new FrameLayout(this);
         root.setClipChildren(false); // the glass panes cast their shadows outside their bounds
@@ -242,6 +291,9 @@ public class MainActivity extends Activity {
         startSpeed();
         startMedia();
         scheduleLookCheck();
+        readLastPlace();
+        handler.post(prayerTick);
+        handler.post(weatherTick);
     }
 
     @Override
@@ -501,8 +553,14 @@ public class MainActivity extends Activity {
         top.addView(lookButton, llp);
         place(top, x0, pad, cw, topH);
 
+        // Under it, the weather over the speed card, and the prayer times over the other two cards.
+        int cardW = (cw - 2 * gap) / 3;
+        int stripY = pad + topH + px(10), stripH = px(56);
+        place(weatherPane(), x0, stripY, cardW, stripH);
+        place(prayerPane(), x0 + cardW + gap, stripY, cw - cardW - gap, stripH);
+
         // Bottom: the dock of shortcuts.
-        int dockH = px(150);
+        int dockH = px(130);
         int dockY = laidH - pad - dockH;
         LinearLayout dock = new LinearLayout(this);
         dock.setBackground(new GlassDrawable(px(30), stroke(), 0, look).shadow(px(14), px(6)));
@@ -513,9 +571,8 @@ public class MainActivity extends Activity {
         }
 
         // Middle: the three cards.
-        int cardsY = pad + topH + px(10);
-        int cardsH = dockY - gap - cardsY;
-        int cardW = (cw - 2 * gap) / 3;
+        int cardsY = stripY + stripH + px(14);
+        cardsH = dockY - gap - cardsY;
         place(speedCard(), x0, cardsY, cardW, cardsH);
         place(musicCard(), x0 + cardW + gap, cardsY, cardW, cardsH);
         place(navCard(), x0 + 2 * (cardW + gap), cardsY, cw - 2 * (cardW + gap), cardsH);
@@ -577,18 +634,66 @@ public class MainActivity extends Activity {
         speedStatus.setMaxLines(2);
         card.addView(speedStatus, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.setOnClickListener(v -> {
-            if (!hasLocation() && locationBlocked) {
-                startOrToast(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.fromParts("package", getPackageName(), null)));
-            } else if (!hasLocation()) {
-                requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST_LOCATION);
-            } else if (!gpsOn()) {
-                startOrToast(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
-            }
-        });
+        card.setOnClickListener(v -> askLocation());
         return card;
+    }
+
+    /** Asks for location, or opens the screen where it is switched on: what the speed, weather and prayers need. */
+    private void askLocation() {
+        if (!hasLocation() && locationBlocked) {
+            startOrToast(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", getPackageName(), null)));
+        } else if (!hasLocation()) {
+            requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST_LOCATION);
+        } else if (!gpsOn()) {
+            startOrToast(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+        }
+    }
+
+    private View weatherPane() {
+        LinearLayout pane = new LinearLayout(this);
+        pane.setGravity(Gravity.CENTER_VERTICAL);
+        pane.setBackground(new GlassDrawable(px(22), stroke(), 0, look).shadow(px(10), px(4)));
+        pane.setPadding(px(16), 0, px(16), 0);
+        pane.setStateListAnimator(pressScale());
+        pane.setOnClickListener(v -> {
+            if (hasPlace) fetchWeather();
+            else askLocation();
+        });
+        weatherIcon = new ImageView(this);
+        weatherIcon.setImageTintList(inkTint());
+        pane.addView(weatherIcon, new LinearLayout.LayoutParams(px(34), px(34)));
+        weatherTemp = new TextView(this);
+        style(weatherTemp, 28, fontLight, look.ink(0xFF));
+        weatherTemp.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.setMarginStart(px(10));
+        pane.addView(weatherTemp, tlp);
+        weatherText = new TextView(this);
+        style(weatherText, 17, font, look.ink(0x99));
+        weatherText.setMaxLines(1);
+        weatherText.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        wlp.setMarginStart(px(12));
+        pane.addView(weatherText, wlp);
+        showWeather();
+        return pane;
+    }
+
+    private View prayerPane() {
+        prayerRow = new LinearLayout(this);
+        prayerRow.setGravity(Gravity.CENTER_VERTICAL);
+        prayerRow.setBackground(new GlassDrawable(px(22), stroke(), 0, look).shadow(px(10), px(4)));
+        prayerRow.setPadding(px(6), px(5), px(6), px(5));
+        prayerRow.setStateListAnimator(pressScale());
+        prayerRow.setOnClickListener(v -> {
+            if (hasPlace) showPrayerDay();
+            else askLocation();
+        });
+        showPrayers();
+        return prayerRow;
     }
 
     private View musicCard() {
@@ -616,7 +721,8 @@ public class MainActivity extends Activity {
         musicArt.setVisibility(View.GONE);
         cover.addView(musicArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        int coverSize = px(150);
+        // As large as the card leaves room for, under the words and the buttons.
+        int coverSize = Math.max(px(90), Math.min(px(150), cardsH - px(250)));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(coverSize, coverSize);
         clp.topMargin = px(12);
         card.addView(cover, clp);
@@ -771,7 +877,7 @@ public class MainActivity extends Activity {
 
         ImageView icon = new ImageView(this);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        tile.addView(icon, new LinearLayout.LayoutParams(px(68), px(68)));
+        tile.addView(icon, new LinearLayout.LayoutParams(px(60), px(60)));
 
         TextView label = new TextView(this);
         style(label, 17, font, look.ink(0xFF));
@@ -780,7 +886,7 @@ public class MainActivity extends Activity {
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = px(10);
+        llp.topMargin = px(8);
         tile.addView(label, llp);
 
         tiles[slot] = tile;
@@ -1250,6 +1356,266 @@ public class MainActivity extends Activity {
         locationBlocked = !hasLocation()
                 && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION);
         startSpeed();
+        readLastPlace();
+        showWeather();
+        showPrayers();
+    }
+
+    // ---- Where the car is: for the prayer times and the weather ----
+
+    private void loadPlace() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        double[] at = decodePlace(prefs.getString(KEY_PLACE, null));
+        if (at != null) {
+            placeLat = at[0];
+            placeLon = at[1];
+            hasPlace = true;
+        }
+        double[] fetchedAt = decodePlace(prefs.getString(KEY_WEATHER_PLACE, null));
+        String json = prefs.getString(KEY_WEATHER, null);
+        if (json != null && fetchedAt != null) {
+            try {
+                weather = Weather.parse(json, prefs.getLong(KEY_WEATHER_AT, 0));
+                weatherLat = fetchedAt[0];
+                weatherLon = fetchedAt[1];
+            } catch (JSONException e) {
+                weather = null;
+            }
+        }
+    }
+
+    private static double[] decodePlace(String text) {
+        if (text == null) return null;
+        String[] parts = text.split(",");
+        try {
+            return parts.length == 2 ? new double[] {Double.parseDouble(parts[0]), Double.parseDouble(parts[1])} : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String encodePlace(double lat, double lon) {
+        return String.format(Locale.US, "%.4f,%.4f", lat, lon);
+    }
+
+    /** Where the phone's location services last saw the car, from any of them, when there is no fix yet. */
+    @SuppressLint("MissingPermission") // hasLocation() is checked first, and a refusal is caught
+    private void readLastPlace() {
+        if (!hasLocation() || locations == null) return;
+        Location best = null;
+        try {
+            for (String provider : locations.getProviders(true)) {
+                Location l = locations.getLastKnownLocation(provider);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+        } catch (SecurityException | IllegalArgumentException e) {
+            return;
+        }
+        if (best != null) onPlace(best);
+    }
+
+    private void onPlace(Location l) {
+        if (hasPlace && distance(placeLat, placeLon, l.getLatitude(), l.getLongitude()) < PLACE_MOVE_M) return;
+        boolean first = !hasPlace;
+        placeLat = l.getLatitude();
+        placeLon = l.getLongitude();
+        hasPlace = true;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_PLACE, encodePlace(placeLat, placeLon)).apply();
+        showPrayers();
+        if (first) showWeather();
+        if (resumed && weatherDue()) fetchWeather();
+    }
+
+    private static float distance(double lat1, double lon1, double lat2, double lon2) {
+        float[] out = new float[1];
+        Location.distanceBetween(lat1, lon1, lat2, lon2, out);
+        return out[0];
+    }
+
+    // ---- Weather ----
+
+    private boolean weatherDue() {
+        if (!hasPlace) return false;
+        return weather == null || System.currentTimeMillis() - weather.fetched > WEATHER_EVERY_MS
+                || distance(weatherLat, weatherLon, placeLat, placeLon) > WEATHER_MOVE_M;
+    }
+
+    private void fetchWeather() {
+        if (weatherLoading || !hasPlace) return;
+        weatherLoading = true;
+        weatherTried = System.currentTimeMillis();
+        showWeather();
+        double lat = placeLat, lon = placeLon;
+        new Thread(() -> {
+            String json;
+            Weather got;
+            try {
+                json = Weather.fetch(lat, lon);
+                got = Weather.parse(json, System.currentTimeMillis());
+            } catch (java.io.IOException | JSONException | RuntimeException e) {
+                json = null;
+                got = null;
+            }
+            String raw = json;
+            Weather result = got;
+            runOnUiThread(() -> {
+                weatherLoading = false;
+                if (result != null) {
+                    weather = result;
+                    weatherLat = lat;
+                    weatherLon = lon;
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_WEATHER, raw)
+                            .putLong(KEY_WEATHER_AT, result.fetched)
+                            .putString(KEY_WEATHER_PLACE, encodePlace(lat, lon)).apply();
+                }
+                if (!isFinishing()) showWeather();
+            });
+        }, "glasscar-weather").start();
+    }
+
+    private void showWeather() {
+        if (weatherText == null) return;
+        Weather w = weather;
+        if (w == null) {
+            weatherIcon.setImageResource(R.drawable.ic_w_cloud);
+            weatherTemp.setVisibility(View.GONE);
+            weatherText.setText(!hasPlace ? (hasLocation() ? R.string.weather_waiting : R.string.weather_allow)
+                    : weatherLoading ? R.string.weather_loading : R.string.weather_offline);
+            return;
+        }
+        weatherIcon.setImageResource(weatherIcon(w));
+        weatherTemp.setVisibility(View.VISIBLE);
+        weatherTemp.setText(getString(R.string.weather_degrees, Math.round(w.temperature)));
+        // The chance of rain, when it is likely and not raining yet; otherwise today's high and low.
+        String line = w.rainChance >= 50 && w.kind != Weather.RAIN && w.kind != Weather.STORM
+                ? getString(weatherName(w.kind)) + " · " + getString(R.string.weather_rain_chance, w.rainChance)
+                : getString(R.string.weather_line, getString(weatherName(w.kind)), Math.round(w.high), Math.round(w.low));
+        long hours = (System.currentTimeMillis() - w.fetched) / 3_600_000L;
+        if (hours >= 2) line += " · " + getString(R.string.weather_age, (int) hours);
+        weatherText.setText(line);
+    }
+
+    private static int weatherIcon(Weather w) {
+        switch (w.kind) {
+            case Weather.CLEAR: return w.day ? R.drawable.ic_sun : R.drawable.ic_moon;
+            case Weather.PARTLY: return w.day ? R.drawable.ic_w_partly : R.drawable.ic_w_cloud;
+            case Weather.FOG: return R.drawable.ic_w_fog;
+            case Weather.RAIN: return R.drawable.ic_w_rain;
+            case Weather.SNOW: return R.drawable.ic_w_snow;
+            case Weather.STORM: return R.drawable.ic_w_storm;
+            default: return R.drawable.ic_w_cloud;
+        }
+    }
+
+    private static int weatherName(int kind) {
+        switch (kind) {
+            case Weather.CLEAR: return R.string.weather_clear;
+            case Weather.PARTLY: return R.string.weather_partly;
+            case Weather.FOG: return R.string.weather_fog;
+            case Weather.RAIN: return R.string.weather_rain;
+            case Weather.SNOW: return R.string.weather_snow;
+            case Weather.STORM: return R.string.weather_storm;
+            default: return R.string.weather_cloudy;
+        }
+    }
+
+    // ---- Prayer times ----
+
+    private int[] prayerTimesToday() {
+        Calendar now = Calendar.getInstance();
+        double zone = now.getTimeZone().getOffset(now.getTimeInMillis()) / 3_600_000.0;
+        return PrayerTimes.forDay(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH),
+                placeLat, placeLon, zone, prayerRules());
+    }
+
+    private PrayerTimes.Rules prayerRules() {
+        return PrayerTimes.Rules.of(TimeZone.getDefault().getID(), placeLat, placeLon);
+    }
+
+    private static int minuteNow() {
+        Calendar now = Calendar.getInstance();
+        return now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+    }
+
+    /** Minutes after midnight as the top clock shows time: 24-hour or 12-hour, by the head unit's setting. */
+    private String clock(int minutes) {
+        if (minutes == PrayerTimes.NONE) return "–";
+        int h = minutes / 60;
+        if (!DateFormat.is24HourFormat(this)) h = h % 12 == 0 ? 12 : h % 12;
+        return String.format(Locale.getDefault(), "%d:%02d", h, minutes % 60);
+    }
+
+    /** The five prayers on the strip, the next one lit. Made again each minute: ten small words. */
+    private void showPrayers() {
+        if (prayerRow == null) return;
+        prayerRow.removeAllViews();
+        if (!hasPlace) {
+            TextView hint = new TextView(this);
+            hint.setText(hasLocation() ? R.string.prayer_waiting : R.string.prayer_allow);
+            style(hint, 17, font, look.ink(0x99));
+            hint.setGravity(Gravity.CENTER);
+            prayerRow.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            return;
+        }
+        int[] m = prayerTimesToday();
+        int next = PrayerTimes.next(m, minuteNow());
+        for (int p : PrayerTimes.PRAYERS) {
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER);
+            if (p == next) {
+                GradientDrawable pill = new GradientDrawable();
+                pill.setCornerRadius(px(17));
+                pill.setColor((look.accent() & 0x00FFFFFF) | 0x33000000);
+                cell.setBackground(pill);
+            }
+            TextView name = new TextView(this);
+            name.setText(PRAYER_NAMES[p]);
+            style(name, 14, font, p == next ? look.accent() : look.ink(0x99));
+            name.setLetterSpacing(0.06f);
+            name.setIncludeFontPadding(false);
+            cell.addView(name);
+            TextView time = new TextView(this);
+            time.setText(clock(m[p]));
+            style(time, 21, font, look.ink(0xFF));
+            time.setIncludeFontPadding(false);
+            cell.addView(time);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            lp.setMarginStart(px(2));
+            lp.setMarginEnd(px(2));
+            prayerRow.addView(cell, lp);
+        }
+    }
+
+    /** The whole day, Imsak to Isyak, and how the times were worked out. */
+    private void showPrayerDay() {
+        LinearLayout panel = openDialog(getString(R.string.prayer_times), px(560), ViewGroup.LayoutParams.WRAP_CONTENT);
+        int[] m = prayerTimesToday();
+        int next = PrayerTimes.next(m, minuteNow());
+        for (int t = PrayerTimes.IMSAK; t <= PrayerTimes.ISHA; t++) {
+            int colour = t == next ? 0xFF7FD6E8 : t == PrayerTimes.IMSAK || t == PrayerTimes.SUNRISE ? 0x99FFFFFF : Color.WHITE;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(PRAYER_NAMES[t]);
+            style(name, 24, font, colour);
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView time = new TextView(this);
+            time.setText(clock(m[t]));
+            style(time, 24, font, colour);
+            row.addView(time);
+            panel.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(44)));
+        }
+        PrayerTimes.Rules rules = prayerRules();
+        TextView note = new TextView(this);
+        note.setText(rules == PrayerTimes.Rules.JAKIM ? R.string.prayer_rules_jakim
+                : rules == PrayerTimes.Rules.SOUTHEAST_ASIA ? R.string.prayer_rules_sea : R.string.prayer_rules_mwl);
+        style(note, 16, font, 0x99FFFFFF);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        nlp.topMargin = px(14);
+        panel.addView(note, nlp);
+        panel.addView(action(getString(R.string.cancel), v -> dismissDialog()), actionParams(px(16)));
     }
 
     // ---- Actions ----

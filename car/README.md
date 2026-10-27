@@ -6,6 +6,8 @@ glass: pale by day, dark at night:
 - a rail on the left: the car's own launcher, music, navigation, all apps, Settings;
 - the time and date along the top, then a small floating dock (Maps, Waze, Spotify, the head unit's Bluetooth
   screen, all apps; each only when it is installed) and the day/night button;
+- a strip under them: the **weather** where the car is (now, today's high and low, or the chance of rain) and
+  the day's five **prayer times**, the next one lit; tap the prayer times for the whole day, Imsak to Isyak;
 - three cards: **speed** (from the GPS), **music** (opens the music app; ⏮ ⏯ ⏭ control whatever is playing,
   as the steering wheel buttons do) and **navigation** (opens Waze or Google Maps);
 - a dock of eight app shortcuts, starting with the car's radio, Waze and Spotify when they are installed.
@@ -15,11 +17,18 @@ glass: pale by day, dark at night:
 - The car's own launcher is never disabled. Glass TV Car can be *chosen* as Home (Android asks when you press
   Home, or Settings → Apps → Default apps → Home app); choosing the car's launcher again, or uninstalling
   Glass TV Car, puts everything back. The rail's first button opens the car's launcher at any time.
-- Its one permission is **location**, asked on screen, for the speedometer. The GPS is read only while the
-  dashboard is in front. The car's own speed would need the MCU or CAN bus, which it does not touch.
+- It asks for **location** on screen, for the speedometer, the prayer times and the weather. The GPS is read only
+  while the dashboard is in front; the last place is kept so prayer times show before a new fix. The car's own speed would need the MCU or CAN bus, which it does not touch.
 - It runs no background or accessibility service, changes no setting, disables and uninstalls nothing, and
   doesn't touch the MCU, the radio, the reversing camera, the steering wheel keys or any vehicle service.
-- It doesn't use the network. The navigation card shows a drawing of a map, not a live one.
+- Its only network use is the weather: every 30 minutes while the dashboard is in front, it asks
+  [Open-Meteo](https://open-meteo.com) (free, no account) with the place rounded to about a kilometre. With no
+  internet the last weather stays, marked with its age. The navigation card shows a drawing of a map, not a live one.
+- The prayer times are worked out on the head unit, with no network. In Malaysia (time zone Kuala Lumpur or
+  Kuching) they follow JAKIM's rules (Subuh and Isyak at 18°, Shafi'i Asar), checked against JAKIM's 2026
+  e-Solat tables for WLY01 and SGR01: each time is the same minute or up to two minutes later, and on about one
+  day in twenty a minute early. In Singapore, Brunei and Indonesia Fajr is at 20°; elsewhere the Muslim World
+  League's rules. For an exact time, your zone's official table wins.
 - **Notification access** is optional, and only the person can switch it on (Settings → Apps & notifications →
   Special app access → Notification access → *Glass TV Car: song and directions*). With it, the music card
   shows the song playing (title, artist, cover, progress; lyrics stay inside Spotify, which doesn't share them)

@@ -46,6 +46,38 @@
     <string name="look_day">Day and night: always day</string>
     <string name="look_night">Day and night: always night</string>
     <string name="listener_name">Glass TV Car: song and directions</string>
-    <!-- Temporary: shows on the top bar that the v2 test build is the one running. Remove after the test. -->
-    <string name="test_label" translatable="false">CAR V2 TEST</string>
+
+    <string name="weather_loading">Getting the weather…</string>
+    <string name="weather_allow">Weather: tap to allow location</string>
+    <string name="weather_waiting">Weather: waiting for a GPS fix</string>
+    <string name="weather_offline">Weather: no internet. Tap to try again</string>
+    <string name="weather_clear">Clear</string>
+    <string name="weather_partly">Partly cloudy</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_storm">Thunderstorm</string>
+    <string name="weather_degrees">%1$d°</string>
+    <string name="weather_line">%1$s · %2$d°/%3$d°</string>
+    <string name="weather_rain_chance">%1$d%% rain</string>
+    <string name="weather_age">%1$d h ago</string>
+
+    <!-- The names used in Malaysia, by JAKIM. -->
+    <string name="prayer_times">Prayer times</string>
+    <string name="prayer_allow">Prayer times: tap to allow location</string>
+    <string name="prayer_waiting">Prayer times: waiting for a GPS fix</string>
+    <string name="prayer_imsak">Imsak</string>
+    <string name="prayer_fajr">Subuh</string>
+    <string name="prayer_sunrise">Syuruk</string>
+    <string name="prayer_dhuhr">Zohor</string>
+    <string name="prayer_asr">Asar</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isyak</string>
+    <string name="prayer_rules_jakim">Worked out from where the car is, by JAKIM\'s rules. JAKIM\'s e-Solat table for your zone can differ by a minute or two.</string>
+    <string name="prayer_rules_sea">Worked out from where the car is: Fajr at 20°, Isha at 18°, as in Singapore, Brunei and Indonesia. The official table can differ by a minute or two.</string>
+    <string name="prayer_rules_mwl">Worked out from where the car is, by the Muslim World League\'s rules (Fajr 18°, Isha 17°). Your local mosque\'s table may differ.</string>
+
+    <!-- Temporary: shows on the top bar that the test build is the one running. Remove after the test. -->
+    <string name="test_label" translatable="false">CAR V2.1 TEST</string>
 </resources>
