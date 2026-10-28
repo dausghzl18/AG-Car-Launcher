@@ -8,6 +8,9 @@ Built for Android head units with Android 13 ("V13") firmware, 2 GB of RAM and a
 it runs on Android 8 (API 26) and newer. The design follows
 [`reference/Premium Night-Map Car Dashboard UI.png`](../reference/).
 
+**Installing on a head unit, step by step with pictures (Malay):** [PANDUAN-PASANG.md](PANDUAN-PASANG.md).
+The APK is attached to the [v1.0 release](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.0).
+
 ## The screen
 
 - **The map** fills the screen behind everything: OpenStreetMap tiles drawn by the app itself (no map library),
@@ -15,11 +18,13 @@ it runs on Android 8 (API 26) and newer. The design follows
   turns it with the car or keeps north up. Hold it for Map info.
 - **Left**: the clock, the date and the place's name (from the head unit's geocoder when it has one, otherwise
   hidden); the weather (Open-Meteo) with today's high and low; the five prayer times, the next one in gold.
-- **Right**: the GPS speed and the map's state on a pill, a music card (song, cover and ⏮ ⏯ ⏭ with Notification
+- **Right**: Bluetooth on/off, Wi-Fi connected or not, the supply voltage (only when Android reports a real
+  9 to 16 V that changes, never from the MCU) and the GPS speed on a pill, a music card (song, cover and ⏮ ⏯ ⏭ with Notification
   access) and a navigation card (the next turn and what is left of the route, read from Google Maps' or Waze's
   own notification while navigating).
-- **Bottom**: Home (opens the car's own launcher; hold to choose it), six shortcuts (Maps, Waze, Spotify and the
-  head unit's Bluetooth screen at first, when installed), All apps, Settings, and **Auto / Night (Day)**.
+- **Bottom**: a neon blue Home (opens the car's own launcher; hold to choose it), six shortcuts (Maps, Waze,
+  Spotify and Bluetooth always first, each in its own slot; one not installed opens its app store page), All
+  apps, Settings, and **Auto / Malam (Siang)**. Text is in Malay, as in the reference.
 
 Nothing on the screen is made up: with no GPS fix the speed shows "–", with no navigation notification the card
 shows the navigation app and how to start it, and with no geocoder there is no place name.

@@ -1,3 +1,24 @@
+# AG Car Launcher
+
+**Premium Night-Map Car Dashboard UI**: papan pemuka untuk head unit kereta Android, dengan peta malam penuh
+skrin di bawah panel kaca gelap.
+
+<p>
+  <img src="releases/screenshots/AG-Car-Launcher-v1.0-malam.png" width="49%" alt="AG Car Launcher, mod Malam">
+  <img src="releases/screenshots/AG-Car-Launcher-v1.0-auto-siang.png" width="49%" alt="AG Car Launcher, mod Auto waktu siang">
+</p>
+
+- **Muat turun:** [Release v1.0](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.0)
+  (`AG-Car-Launcher-v1.0.apk`, Android 8 atau lebih baharu)
+- **Cara pasang, dengan gambar:** [ag-car/PANDUAN-PASANG.md](ag-car/PANDUAN-PASANG.md)
+- **Kod dan cara bina:** [ag-car/](ag-car/README.md)
+
+AG Car Launcher dibina dari Glass TV Car Edition dalam repositori ini, dan dipasang bersebelahan dengannya
+(`com.agcar.launcher`). Ia tidak menyentuh MCU, CAN bus, tetapan kereta atau aplikasi sistem, dan tidak pernah
+menjadikan dirinya skrin utama dengan sendiri.
+
+---
+
 # Glass TV
 
 **Make your Android TV or Google TV fast and ad-free again: strip out the bloat and ads, free up memory,
