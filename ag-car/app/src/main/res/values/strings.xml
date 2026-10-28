@@ -28,7 +28,7 @@
     <string name="tap_to_navigate">Tekan untuk navigasi · tahan untuk tukar</string>
     <string name="hold_to_choose">Pilih aplikasi</string>
     <string name="navigating">Sedang navigasi</string>
-    <string name="song_allow">Tekan: benarkan akses notifikasi</string>
+    <string name="song_allow">Tekan untuk benarkan akses notifikasi</string>
     <string name="song_none">Tiada lagu dimainkan</string>
     <string name="turns_allow">Tunjuk belokan: tekan untuk benarkan akses notifikasi</string>
     <string name="choose_car_launcher">Pilih pelancar asal kereta</string>

@@ -882,8 +882,9 @@ public class MainActivity extends Activity {
         musicName.setEllipsize(TextUtils.TruncateAt.END);
         words.addView(musicName);
         musicSub = new TextView(this);
-        style(musicSub, 17, font, look.ink(0x99));
-        musicSub.setMaxLines(1);
+        // Two lines, so "tap to allow notification access" and long artist names are read whole.
+        style(musicSub, 16, font, look.ink(0x99));
+        musicSub.setMaxLines(2);
         musicSub.setEllipsize(TextUtils.TruncateAt.END);
         musicSub.setOnClickListener(v -> {
             if (hasNotificationAccess()) openMusic();
