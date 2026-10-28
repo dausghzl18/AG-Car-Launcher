@@ -110,6 +110,8 @@ public class MainActivity extends Activity {
     private static final String KEY_PLACE = "place";
     /** The place's name, as the head unit's geocoder gave it, and where it was asked. */
     private static final String KEY_PLACE_NAME = "place_name";
+    /** The supply voltage has been seen to change in the car's range: it is real, show it from the start. */
+    private static final String KEY_VOLT_LIVE = "volt_live";
     private static final String KEY_WEATHER = "weather";
     private static final String KEY_WEATHER_AT = "weather_at";
     private static final String KEY_WEATHER_PLACE = "weather_place";
@@ -157,6 +159,21 @@ public class MainActivity extends Activity {
     /** Bluetooth on or off, and Wi-Fi connected or not, on the status pill: read from Android, never guessed. */
     private ImageView btIcon, wifiIcon;
     private boolean statusListening;
+    /**
+     * The supply voltage, as Android's battery report gives it: shown only once it looks like a car's 12 V
+     * battery (9 to 16 V) and has been seen to change, since many head units report a made-up battery that
+     * never moves. The car's own reading would need the MCU, which is left alone.
+     */
+    private View voltBox;
+    private TextView voltText;
+    private int voltFirst, voltNow;
+    private boolean voltLive;
+    private final android.content.BroadcastReceiver batteryChanged = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            onVoltage(intent);
+        }
+    };
     private final android.content.BroadcastReceiver bluetoothChanged = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(android.content.Context context, Intent intent) {
@@ -578,6 +595,8 @@ public class MainActivity extends Activity {
         musicName = musicSub = navName = navHint = turnTitle = turnText = mapStatus = mapSpeed = placeText = dateText = null;
         weatherHigh = weatherLow = null;
         btIcon = wifiIcon = null;
+        voltBox = null;
+        voltText = null;
         musicIcon = musicArt = navIcon = playPause = turnIcon = null;
         songProgress = null;
         turnBox = navIdle = recenterButton = null;
@@ -628,6 +647,7 @@ public class MainActivity extends Activity {
         status.addView(btIcon);
         wifiIcon = statusIcon(Settings.ACTION_WIFI_SETTINGS);
         status.addView(wifiIcon);
+        status.addView(voltPane());
         showStatusIcons();
         mapStatus = statusText(17);
         mapStatus.setMaxWidth(px(230));
@@ -1917,6 +1937,9 @@ public class MainActivity extends Activity {
         if (statusListening) return;
         statusListening = true;
         registerReceiver(bluetoothChanged, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
+        voltLive = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_VOLT_LIVE, false);
+        voltFirst = 0;
+        onVoltage(registerReceiver(batteryChanged, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         try {
             if (cm != null) cm.registerDefaultNetworkCallback(networkChanged, handler);
@@ -1930,6 +1953,7 @@ public class MainActivity extends Activity {
         if (!statusListening) return;
         statusListening = false;
         unregisterReceiver(bluetoothChanged);
+        unregisterReceiver(batteryChanged);
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         try {
             if (cm != null) cm.unregisterNetworkCallback(networkChanged);
@@ -1967,6 +1991,54 @@ public class MainActivity extends Activity {
         wifiIcon.setImageResource(wifiOn ? R.drawable.ic_wifi : R.drawable.ic_wifi_off);
         wifiIcon.setImageAlpha(wifiOn ? 255 : 0x73);
         wifiIcon.setContentDescription(getString(wifiOn ? R.string.wifi_on : R.string.wifi_off));
+    }
+
+    /** The battery icon and "13.8V", hidden until the voltage is known to be real. */
+    private View voltPane() {
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(px(8), 0, px(4), 0);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_car_battery);
+        icon.setImageTintList(inkTint());
+        box.addView(icon, new LinearLayout.LayoutParams(px(30), px(30)));
+        voltText = statusText(22);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.setMarginStart(px(8));
+        box.addView(voltText, tlp);
+        voltBox = box;
+        showVoltage();
+        return box;
+    }
+
+    /** Millivolts from the battery report; some firmwares give volts or microvolts instead. */
+    private void onVoltage(Intent battery) {
+        if (battery == null) return;
+        int v = battery.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, 0);
+        if (v > 0 && v < 100) v *= 1000;
+        else if (v > 100_000) v /= 1000;
+        voltNow = v >= 9000 && v <= 16000 ? v : 0;
+        if (voltNow == 0) {
+            voltFirst = 0;
+        } else if (voltFirst == 0) {
+            voltFirst = voltNow;
+        } else if (!voltLive && Math.abs(voltNow - voltFirst) >= 50) {
+            voltLive = true;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_VOLT_LIVE, true).apply();
+        }
+        showVoltage();
+    }
+
+    private void showVoltage() {
+        if (voltBox == null) return;
+        boolean show = voltLive && voltNow > 0;
+        voltBox.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            String volts = String.format(MALAY, "%.1fV", voltNow / 1000f);
+            voltText.setText(volts);
+            voltBox.setContentDescription(getString(R.string.battery_voltage, volts));
+        }
     }
 
     /** Words on the status pill: the map's state, and the GPS speed. */

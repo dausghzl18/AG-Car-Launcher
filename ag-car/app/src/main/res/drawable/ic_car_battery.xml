@@ -1,0 +1,9 @@
+<!-- A car battery: the box, its two terminals, plus and minus. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5,5h4v2h-4zM15,5h4v2h-4z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineJoin="round"
+        android:pathData="M3.5,8h17v11h-17z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M7,13.5h3.5M8.75,11.75v3.5M13.5,13.5h3.5" />
+</vector>
