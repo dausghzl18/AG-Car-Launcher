@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bahasa Melayu, as in the approved reference, whatever the head unit's language. -->
+<resources>
+    <string name="app_name">Premium Night-Map Car Dashboard UI</string>
+    <string name="opening">Membuka %1$s…</string>
+    <string name="nothing_found">Tiada pelancar lain dijumpai</string>
+    <string name="last_error">Papan pemuka terhenti kali lepas</string>
+    <string name="all_apps">Semua aplikasi</string>
+    <string name="settings">Tetapan</string>
+    <string name="add_app">Tambah</string>
+    <string name="choose_app">Pilih aplikasi</string>
+    <string name="loading">Memuatkan aplikasi…</string>
+    <string name="change_app">Tukar aplikasi</string>
+    <string name="move_left">Alih ke kiri</string>
+    <string name="move_right">Alih ke kanan</string>
+    <string name="remove">Buang</string>
+    <string name="cancel">Batal</string>
+    <string name="cant_open">Aplikasi ini tidak dapat dibuka</string>
+
+    <string name="kmh">km/j</string>
+
+    <string name="choose_music">Pilih aplikasi muzik</string>
+    <string name="previous">Sebelumnya</string>
+    <string name="play_pause">Main atau jeda</string>
+    <string name="next">Seterusnya</string>
+
+    <string name="choose_nav">Pilih aplikasi navigasi</string>
+    <string name="tap_to_navigate">Tekan untuk navigasi · tahan untuk tukar</string>
+    <string name="hold_to_choose">Pilih aplikasi</string>
+    <string name="navigating">Sedang navigasi</string>
+    <string name="song_allow">Tekan: benarkan akses notifikasi</string>
+    <string name="song_none">Tiada lagu dimainkan</string>
+    <string name="turns_allow">Tunjuk belokan: tekan untuk benarkan akses notifikasi</string>
+    <string name="choose_car_launcher">Pilih pelancar asal kereta</string>
+    <string name="look_auto">Siang dan malam: automatik (siang 7:00 hingga 19:00)</string>
+    <string name="look_day">Siang dan malam: sentiasa siang</string>
+    <string name="look_night">Siang dan malam: sentiasa malam</string>
+    <string name="listener_name">Premium Night-Map: lagu dan arah</string>
+
+    <string name="weather_loading">Mendapatkan cuaca…</string>
+    <string name="weather_allow">Cuaca: tekan untuk benarkan lokasi</string>
+    <string name="weather_waiting">Cuaca: menunggu isyarat GPS</string>
+    <string name="weather_offline">Cuaca: tiada internet. Tekan untuk cuba lagi</string>
+    <string name="weather_clear">Cerah</string>
+    <string name="weather_partly">Separa mendung</string>
+    <string name="weather_cloudy">Mendung</string>
+    <string name="weather_fog">Berkabus</string>
+    <string name="weather_rain">Hujan</string>
+    <string name="weather_snow">Salji</string>
+    <string name="weather_storm">Ribut petir</string>
+    <string name="weather_degrees">%1$d°</string>
+    <string name="weather_rain_chance">%1$d%% hujan</string>
+    <string name="weather_age">%1$d jam lalu</string>
+
+    <!-- The names used in Malaysia, by JAKIM. -->
+    <string name="prayer_times">Waktu solat</string>
+    <string name="prayer_allow">Waktu solat: tekan untuk benarkan lokasi</string>
+    <string name="prayer_waiting">Waktu solat: menunggu isyarat GPS</string>
+    <string name="prayer_imsak">Imsak</string>
+    <string name="prayer_fajr">Subuh</string>
+    <string name="prayer_sunrise">Syuruk</string>
+    <string name="prayer_dhuhr">Zohor</string>
+    <string name="prayer_asr">Asar</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isyak</string>
+    <string name="prayer_rules_jakim">Dikira dari lokasi kereta mengikut kaedah JAKIM. Jadual e-Solat JAKIM untuk zon anda mungkin berbeza seminit dua.</string>
+    <string name="prayer_rules_sea">Dikira dari lokasi kereta: Subuh 20°, Isyak 18°, seperti di Singapura, Brunei dan Indonesia. Jadual rasmi mungkin berbeza seminit dua.</string>
+    <string name="prayer_rules_mwl">Dikira dari lokasi kereta mengikut kaedah Liga Muslim Sedunia (Subuh 18°, Isyak 17°). Jadual masjid tempatan mungkin berbeza.</string>
+
+    <string name="map_heading_up">Peta berpusing ikut kereta. Tekan untuk utara di atas</string>
+    <string name="map_north_up">Utara di atas. Tekan untuk peta berpusing ikut kereta</string>
+    <string name="map_recenter">Kembali ke kereta</string>
+    <string name="map_allow">Tekan untuk benarkan lokasi</string>
+    <string name="map_gps_off">Lokasi dimatikan. Tekan untuk hidupkan</string>
+    <string name="map_waiting">Menunggu GPS…</string>
+    <string name="map_waiting_sats">Menunggu GPS · satelit %1$d/%2$d</string>
+    <string name="map_offline">Luar talian · peta tersimpan</string>
+    <string name="map_menu">Peta</string>
+    <string name="map_info">Maklumat peta</string>
+    <string name="info_android">Android %1$s (API %2$d) · %3$s %4$s</string>
+    <string name="info_location_yes">Kebenaran lokasi: dibenarkan</string>
+    <string name="info_location_no">Kebenaran lokasi: tidak dibenarkan</string>
+    <string name="info_providers">Penyedia lokasi: %1$s</string>
+    <string name="info_satellites">Satelit GPS (digunakan / dilihat): %1$d / %2$d</string>
+    <string name="info_no_satellites">Satelit GPS: belum ada laporan</string>
+    <string name="info_fix">Isyarat terakhir: %1$s, %2$d s lalu, ±%3$d m, %4$d km/j, arah %5$d°</string>
+    <string name="info_no_fix">Isyarat terakhir: belum ada</string>
+    <string name="info_tiles">Jubin peta (OpenStreetMap, %1$s): %2$s</string>
+    <string name="info_online">dalam talian</string>
+    <string name="info_offline">luar talian, jubin tersimpan sahaja</string>
+    <string name="speed_kmh">%1$d km/j</string>
+
+    <string name="home">Home</string>
+    <string name="apps">Apl</string>
+    <string name="look_auto_short">Auto</string>
+    <string name="look_day_short">Siang</string>
+    <string name="look_night_short">Malam</string>
+    <string name="weather_high">Tinggi %1$d°</string>
+    <string name="weather_low">Rendah %1$d°</string>
+</resources>

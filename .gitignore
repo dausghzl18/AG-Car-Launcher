@@ -16,3 +16,11 @@ car/.gradle/
 car/build/
 car/app/build/
 car/local.properties
+
+# AG Car Launcher: local backups and built APKs stay out of git
+backups/
+releases/*.apk
+ag-car/.gradle/
+ag-car/build/
+ag-car/app/build/
+ag-car/local.properties
