@@ -1034,9 +1034,9 @@ public class MainActivity extends Activity {
         // Neon blue, its glow spilling onto the pane around it: the panel and the button don't clip it.
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
-        button.setBackground(new NeonDrawable(px(24), px(26), Math.max(1.5f, px(2))));
+        button.setBackground(new NeonDrawable(px(24), px(20), Math.max(1.5f, px(2))));
         // The word glows too, in the same blue.
-        ((TextView) button.getChildAt(1)).setShadowLayer(px(10), 0, 0, 0xFF6FA8FF);
+        ((TextView) button.getChildAt(1)).setShadowLayer(px(6), 0, 0, 0xB36FA8FF);
         panel.addView(button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         return panel;

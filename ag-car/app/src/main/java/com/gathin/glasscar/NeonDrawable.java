@@ -38,8 +38,8 @@ final class NeonDrawable extends Drawable {
         rim.setStyle(Paint.Style.STROKE);
         rim.setStrokeWidth(stroke);
         tube.setStyle(Paint.Style.STROKE);
-        tube.setStrokeWidth(stroke * 4f);
-        tube.setColor(0x8C000000 | NEON);
+        tube.setStrokeWidth(stroke * 3f);
+        tube.setColor(0x52000000 | NEON);
         press.setColor(0x26FFFFFF);
     }
 
@@ -53,7 +53,7 @@ final class NeonDrawable extends Drawable {
     public void draw(Canvas canvas) {
         Rect b = getBounds();
         // The glow: each layer a little further out and fainter, nudged down so the light pools under the button.
-        int strength = pressed ? 0x66 : 0x48;
+        int strength = pressed ? 0x48 : 0x2E;
         for (int i = GLOW_LAYERS; i >= 1; i--) {
             float out = glow * i / GLOW_LAYERS;
             halo.setColor((strength * (GLOW_LAYERS + 1 - i) / GLOW_LAYERS) << 24 | NEON);
