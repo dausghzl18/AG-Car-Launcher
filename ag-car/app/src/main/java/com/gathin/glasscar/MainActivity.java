@@ -128,6 +128,8 @@ public class MainActivity extends Activity {
     /** Auto look: checked again at the next change, and at least this often, in case the clock was set. */
     private static final long LOOK_CHECK_MS = 15 * 60_000L;
     private static final int REQUEST_LOCATION = 1;
+    /** The next prayer, on the card and in the day's list. */
+    private static final int PRAYER_GOLD = 0xFFF5B940;
     /** The dock's first four slots before their apps are there: Maps, Waze, Spotify, Bluetooth. */
     private static final int[] SUGGESTED_NAMES = {R.string.dock_maps, R.string.dock_waze, R.string.dock_spotify,
             R.string.dock_bluetooth};
@@ -209,6 +211,8 @@ public class MainActivity extends Activity {
     private long weatherTried;
     private ImageView weatherIcon;
     private TextView weatherTemp, weatherText, weatherHigh, weatherLow;
+    /** The line and today's high and low: hidden while there is no weather to show. */
+    private View weatherRange, weatherDivider;
     private LinearLayout prayerRow;
     private TileCache tileCache;
     private LiveMap liveMap;
@@ -818,7 +822,9 @@ public class MainActivity extends Activity {
         View line = divider(true);
         ((LinearLayout.LayoutParams) line.getLayoutParams()).setMarginEnd(px(20));
         pane.addView(line);
+        weatherDivider = line;
         LinearLayout range = new LinearLayout(this);
+        weatherRange = range;
         range.setOrientation(LinearLayout.VERTICAL);
         weatherHigh = new TextView(this);
         style(weatherHigh, 20, font, look.ink(0x99));
@@ -1750,8 +1756,8 @@ public class MainActivity extends Activity {
         if (w == null) {
             weatherIcon.setImageResource(R.drawable.ic_w_cloud);
             weatherTemp.setVisibility(View.GONE);
-            weatherHigh.setText(null);
-            weatherLow.setText(null);
+            weatherDivider.setVisibility(View.GONE);
+            weatherRange.setVisibility(View.GONE);
             weatherText.setText(!hasPlace ? (hasLocation() ? R.string.weather_waiting : R.string.weather_allow)
                     : weatherLoading ? R.string.weather_loading : R.string.weather_offline);
             return;
@@ -1759,6 +1765,8 @@ public class MainActivity extends Activity {
         weatherIcon.setImageResource(weatherIcon(w));
         weatherTemp.setVisibility(View.VISIBLE);
         weatherTemp.setText(getString(R.string.weather_degrees, Math.round(w.temperature)));
+        weatherDivider.setVisibility(View.VISIBLE);
+        weatherRange.setVisibility(View.VISIBLE);
         weatherHigh.setText(getString(R.string.weather_high, Math.round(w.high)));
         weatherLow.setText(getString(R.string.weather_low, Math.round(w.low)));
         // The chance of rain, when it is likely and not raining yet.
@@ -1836,7 +1844,7 @@ public class MainActivity extends Activity {
         int[] m = prayerTimesToday();
         int next = PrayerTimes.next(m, minuteNow());
         // The next prayer in gold, the others in the glass's own ink, a hairline between them.
-        int gold = 0xFFF5B940;
+        int gold = PRAYER_GOLD;
         for (int p : PrayerTimes.PRAYERS) {
             if (prayerRow.getChildCount() > 0) prayerRow.addView(divider(true));
             LinearLayout cell = new LinearLayout(this);
@@ -1865,7 +1873,7 @@ public class MainActivity extends Activity {
         int[] m = prayerTimesToday();
         int next = PrayerTimes.next(m, minuteNow());
         for (int t = PrayerTimes.IMSAK; t <= PrayerTimes.ISHA; t++) {
-            int colour = t == next ? 0xFF7FD6E8 : t == PrayerTimes.IMSAK || t == PrayerTimes.SUNRISE ? 0x99FFFFFF : Color.WHITE;
+            int colour = t == next ? PRAYER_GOLD : t == PrayerTimes.IMSAK || t == PrayerTimes.SUNRISE ? 0x99FFFFFF : Color.WHITE;
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = new TextView(this);
