@@ -102,4 +102,8 @@
     <string name="dock_spotify" translatable="false">Spotify</string>
     <string name="dock_bluetooth" translatable="false">Bluetooth</string>
     <string name="not_installed">%1$s belum dipasang</string>
+    <string name="bluetooth_on">Bluetooth hidup. Tekan untuk tetapan Bluetooth</string>
+    <string name="bluetooth_off">Bluetooth mati. Tekan untuk tetapan Bluetooth</string>
+    <string name="wifi_on">Wi-Fi bersambung. Tekan untuk tetapan Wi-Fi</string>
+    <string name="wifi_off">Wi-Fi tidak bersambung. Tekan untuk tetapan Wi-Fi</string>
 </resources>

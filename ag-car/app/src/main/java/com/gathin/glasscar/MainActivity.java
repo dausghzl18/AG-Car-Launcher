@@ -9,9 +9,12 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.NotificationManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.pm.ActivityInfo;
@@ -35,6 +38,9 @@ import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -148,6 +154,31 @@ public class MainActivity extends Activity {
     /** The date in Malay, as the reference shows it, whatever the head unit's language. */
     private static final Locale MALAY = new Locale("ms", "MY");
     private TextView dateText;
+    /** Bluetooth on or off, and Wi-Fi connected or not, on the status pill: read from Android, never guessed. */
+    private ImageView btIcon, wifiIcon;
+    private boolean statusListening;
+    private final android.content.BroadcastReceiver bluetoothChanged = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            showStatusIcons();
+        }
+    };
+    private final ConnectivityManager.NetworkCallback networkChanged = new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onAvailable(Network network) {
+            showStatusIcons();
+        }
+
+        @Override
+        public void onLost(Network network) {
+            showStatusIcons();
+        }
+
+        @Override
+        public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+            showStatusIcons();
+        }
+    };
     /** Animations switched off in the system's settings: buttons don't shrink, the dial jumps. */
     private boolean reducedMotion;
     private double placeLat, placeLon;
@@ -335,6 +366,7 @@ public class MainActivity extends Activity {
         }
         startSpeed();
         startMedia();
+        startStatusIcons();
         scheduleLookCheck();
         readLastPlace();
         if (placeName == null) lookUpPlaceName();
@@ -348,6 +380,7 @@ public class MainActivity extends Activity {
         resumed = false;
         stopSpeed();
         stopMedia();
+        stopStatusIcons();
         tileCache.cancel();
         handler.removeCallbacksAndMessages(null);
         super.onPause();
@@ -544,6 +577,7 @@ public class MainActivity extends Activity {
         liveMap = null;
         musicName = musicSub = navName = navHint = turnTitle = turnText = mapStatus = mapSpeed = placeText = dateText = null;
         weatherHigh = weatherLow = null;
+        btIcon = wifiIcon = null;
         musicIcon = musicArt = navIcon = playPause = turnIcon = null;
         songProgress = null;
         turnBox = navIdle = recenterButton = null;
@@ -588,11 +622,19 @@ public class MainActivity extends Activity {
         LinearLayout status = new LinearLayout(this);
         status.setGravity(Gravity.CENTER_VERTICAL);
         status.setBackground(mapGlass(px(28)));
-        status.setPadding(px(22), 0, px(22), 0);
+        status.setPadding(px(12), 0, px(22), 0);
         status.setOnClickListener(v -> askLocation());
+        btIcon = statusIcon(Settings.ACTION_BLUETOOTH_SETTINGS);
+        status.addView(btIcon);
+        wifiIcon = statusIcon(Settings.ACTION_WIFI_SETTINGS);
+        status.addView(wifiIcon);
+        showStatusIcons();
         mapStatus = statusText(17);
         mapStatus.setMaxWidth(px(230));
-        status.addView(mapStatus);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        mlp.setMarginStart(px(10));
+        status.addView(mapStatus, mlp);
         mapSpeed = statusText(22);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1856,6 +1898,75 @@ public class MainActivity extends Activity {
         ImageView b = dockButton(getDrawable(icon), true, getString(label), click);
         b.setBackground(mapGlass(touchTarget() / 2f));
         return b;
+    }
+
+    /** Bluetooth or Wi-Fi on the status pill; a tap opens its settings. */
+    private ImageView statusIcon(String settings) {
+        ImageView icon = new ImageView(this);
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setPadding(px(9), px(12), px(9), px(12));
+        icon.setImageTintList(inkTint());
+        icon.setBackground(GlassDrawable.pressOnly(px(18), look));
+        icon.setOnClickListener(v -> startOrToast(new Intent(settings).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(px(48), px(54)));
+        return icon;
+    }
+
+    /** Listens for Bluetooth and the network only while the dashboard is in front, as with the GPS. */
+    private void startStatusIcons() {
+        if (statusListening) return;
+        statusListening = true;
+        registerReceiver(bluetoothChanged, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        try {
+            if (cm != null) cm.registerDefaultNetworkCallback(networkChanged, handler);
+        } catch (RuntimeException e) {
+            // Too many callbacks or no permission on an odd firmware: the icon shows what it read on resume.
+        }
+        showStatusIcons();
+    }
+
+    private void stopStatusIcons() {
+        if (!statusListening) return;
+        statusListening = false;
+        unregisterReceiver(bluetoothChanged);
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        try {
+            if (cm != null) cm.unregisterNetworkCallback(networkChanged);
+        } catch (RuntimeException e) {
+            // It was never registered.
+        }
+    }
+
+    /** Bluetooth: on, off, or hidden on a head unit without it. Wi-Fi: connected or not, hidden without Wi-Fi. */
+    private void showStatusIcons() {
+        if (btIcon == null) return;
+        BluetoothManager bm = getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = bm == null ? null : bm.getAdapter();
+        boolean btOn;
+        try {
+            btOn = adapter != null && adapter.isEnabled();
+        } catch (SecurityException e) {
+            btOn = false;
+        }
+        btIcon.setVisibility(adapter == null ? View.GONE : View.VISIBLE);
+        btIcon.setImageResource(btOn ? R.drawable.ic_bluetooth : R.drawable.ic_bluetooth_off);
+        btIcon.setImageAlpha(btOn ? 255 : 0x73);
+        btIcon.setContentDescription(getString(btOn ? R.string.bluetooth_on : R.string.bluetooth_off));
+
+        boolean hasWifi = getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI);
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        boolean wifiOn = false;
+        try {
+            NetworkCapabilities caps = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+            wifiOn = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        } catch (SecurityException e) {
+            wifiOn = false;
+        }
+        wifiIcon.setVisibility(hasWifi ? View.VISIBLE : View.GONE);
+        wifiIcon.setImageResource(wifiOn ? R.drawable.ic_wifi : R.drawable.ic_wifi_off);
+        wifiIcon.setImageAlpha(wifiOn ? 255 : 0x73);
+        wifiIcon.setContentDescription(getString(wifiOn ? R.string.wifi_on : R.string.wifi_off));
     }
 
     /** Words on the status pill: the map's state, and the GPS speed. */

@@ -11,12 +11,18 @@
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <!-- The speedometer: speed from the GPS. The car's own speed would mean the MCU, which is left alone. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- The weather (Open-Meteo) and the map tiles (OpenStreetMap), while the dashboard is in front. Prayer times are worked out offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The status pill: Wi-Fi connected or not, and Bluetooth on or off. Both are granted at install, with no
+         question asked; on Android 12 and newer Bluetooth's on/off needs no permission at all. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
 
     <!-- Android 11+ package visibility: lets the shortcut picker list the apps the car's launcher lists. -->
     <queries>
