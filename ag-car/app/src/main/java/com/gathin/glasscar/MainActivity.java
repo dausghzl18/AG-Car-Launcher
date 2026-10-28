@@ -120,6 +120,11 @@ public class MainActivity extends Activity {
     /** Auto look: checked again at the next change, and at least this often, in case the clock was set. */
     private static final long LOOK_CHECK_MS = 15 * 60_000L;
     private static final int REQUEST_LOCATION = 1;
+    /** The dock's first four slots before their apps are there: Maps, Waze, Spotify, Bluetooth. */
+    private static final int[] SUGGESTED_NAMES = {R.string.dock_maps, R.string.dock_waze, R.string.dock_spotify,
+            R.string.dock_bluetooth};
+    private static final int[] SUGGESTED_ICONS = {R.drawable.ic_map, R.drawable.ic_nav, R.drawable.ic_music,
+            R.drawable.ic_bluetooth};
     /** No new fix for this long: the speed is no longer known. */
     private static final long FIX_STALE_MS = 5000;
 
@@ -422,26 +427,24 @@ public class MainActivity extends Activity {
     // ---- Shortcuts storage ----
 
     /**
-     * The saved slots. On first start, and once after an update to a newer layout, the front row (Maps, Waze,
-     * Spotify, the head unit's Bluetooth screen and radio) is put in front; after that the person's own arrangement is kept as it is.
+     * The saved slots. On first start, and once after an update to a newer layout, Maps, Waze, Spotify and the
+     * head unit's Bluetooth screen take the first four slots, then the radio; after that the person's own arrangement is kept as it is.
      */
     private String[] loadSlots() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String saved = prefs.getString(KEY_SLOTS, null);
         if (saved != null && prefs.getInt(KEY_LAYOUT, 1) >= Shortcuts.LAYOUT) return Shortcuts.decode(saved);
-        List<String> front = new ArrayList<>();
-        addInstalled(front, Shortcuts.FRONT_PACKAGES);
+        // Maps, Waze, Spotify and Bluetooth each in its own slot ("" when missing), then the radio and the rest.
+        List<String> first = new ArrayList<>();
+        for (String pkg : Shortcuts.DOCK_PACKAGES) first.add(launchComponent(pkg));
         String bluetooth = findSystemApp(Shortcuts::bluetoothMatch);
-        if (bluetooth != null) front.add(bluetooth);
+        first.add(bluetooth == null ? "" : bluetooth);
+        List<String> rest = new ArrayList<>();
         String radio = findRadio();
-        if (radio != null) front.add(radio);
-        String[] loaded;
-        if (saved == null) {
-            addInstalled(front, Shortcuts.MORE_PACKAGES);
-            loaded = Shortcuts.defaults(front);
-        } else {
-            loaded = Shortcuts.front(Shortcuts.decode(saved), front);
-        }
+        if (radio != null) rest.add(radio);
+        if (saved == null) addInstalled(rest, Shortcuts.MORE_PACKAGES);
+        else rest.addAll(java.util.Arrays.asList(Shortcuts.decode(saved)));
+        String[] loaded = Shortcuts.positioned(first, rest);
         prefs.edit().putString(KEY_SLOTS, Shortcuts.encode(loaded)).putInt(KEY_LAYOUT, Shortcuts.LAYOUT).apply();
         return loaded;
     }
@@ -478,6 +481,12 @@ public class MainActivity extends Activity {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(key, flat).apply();
         MediaListener.setNavPackages(navPackages());
         refreshCards();
+    }
+
+    /** The app's launch screen, flattened, or "" when it isn't installed. */
+    private String launchComponent(String pkg) {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+        return launch != null && launch.getComponent() != null ? launch.getComponent().flattenToString() : "";
     }
 
     private void addInstalled(List<String> into, List<String> packages) {
@@ -1086,6 +1095,8 @@ public class MainActivity extends Activity {
                 setTile((LinearLayout) tiles[i], info.loadIcon(pm), false, info.loadLabel(pm));
                 tileIcons[i].setImageAlpha(255);
                 tileLabels[i].setTextColor(look.ink(0xFF));
+            } else if (i < Shortcuts.SUGGESTED) {
+                showSuggested(i);
             } else {
                 // Empty, or the app has gone: the slot keeps its entry, so a reinstalled app comes back.
                 setTile((LinearLayout) tiles[i], getDrawable(R.drawable.ic_add), true, getString(R.string.add_app));
@@ -1093,6 +1104,29 @@ public class MainActivity extends Activity {
                 tileLabels[i].setTextColor(look.ink(0x8C));
             }
         }
+    }
+
+    /**
+     * One of the dock's first four slots with no app in it: Maps, Waze or Spotify by their own icon once
+     * installed, by a plain one with their name until then; Bluetooth, which is always there.
+     */
+    private void showSuggested(int slot) {
+        LinearLayout tile = (LinearLayout) tiles[slot];
+        boolean ready = true;
+        if (slot == Shortcuts.BLUETOOTH_SLOT) {
+            setTile(tile, getDrawable(R.drawable.ic_bluetooth), true, getString(R.string.dock_bluetooth));
+        } else {
+            String pkg = Shortcuts.DOCK_PACKAGES.get(slot);
+            Drawable icon = launchComponent(pkg).isEmpty() ? null : appIcon(pkg);
+            if (icon != null) {
+                setTile(tile, icon, false, appLabel(pkg));
+            } else {
+                setTile(tile, getDrawable(SUGGESTED_ICONS[slot]), true, getString(SUGGESTED_NAMES[slot]));
+                ready = false;
+            }
+        }
+        tileIcons[slot].setImageAlpha(ready ? 255 : 0xB3);
+        tileLabels[slot].setTextColor(look.ink(ready ? 0xFF : 0xB3));
     }
 
     private void refreshCards() {
@@ -1920,7 +1954,42 @@ public class MainActivity extends Activity {
 
     private void onTile(int slot) {
         if (tileReady[slot]) launch(ComponentName.unflattenFromString(slots[slot]));
+        else if (slot < Shortcuts.SUGGESTED) openSuggested(slot);
         else pickForSlot(slot);
+    }
+
+    /**
+     * Bluetooth: the head unit's own screen if one turns up, else Android's Bluetooth settings. Maps, Waze or
+     * Spotify: opened, and kept in the slot, once installed; until then its page in the app store, if there is one.
+     */
+    private void openSuggested(int slot) {
+        if (slot == Shortcuts.BLUETOOTH_SLOT) {
+            String bluetooth = findSystemApp(Shortcuts::bluetoothMatch);
+            if (bluetooth != null) {
+                slots[slot] = bluetooth;
+                saveSlots();
+                launch(ComponentName.unflattenFromString(bluetooth));
+            } else {
+                startOrToast(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+            return;
+        }
+        String pkg = Shortcuts.DOCK_PACKAGES.get(slot);
+        String installed = launchComponent(pkg);
+        if (!installed.isEmpty()) {
+            slots[slot] = installed;
+            saveSlots();
+            launch(ComponentName.unflattenFromString(installed));
+            return;
+        }
+        Intent store = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (store.resolveActivity(getPackageManager()) != null) {
+            startOrToast(store);
+        } else {
+            Toast.makeText(this, getString(R.string.not_installed, getString(SUGGESTED_NAMES[slot])),
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void openCardApp(String flat, String key) {

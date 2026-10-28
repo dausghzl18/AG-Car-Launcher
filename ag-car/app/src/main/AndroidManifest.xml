@@ -24,6 +24,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Maps, Waze or Spotify not installed yet: their dock slot opens the app store's page for it. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
         <!-- To find the car's own launcher for the "Car home" button. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

@@ -119,4 +119,21 @@ public class ShortcutsTest {
         assertFalse(Shortcuts.isSetupHome("com.android.launcher3", "com.android.launcher3.Launcher"));
         assertFalse(Shortcuts.isSetupHome("com.syu.launcher", "com.syu.launcher.LauncherActivity"));
     }
+
+    @Test
+    public void positionedKeepsEachFirstSlotInPlace() {
+        String waze = "com.waze/.FreeMapAppActivity";
+        String spotify = "com.spotify.music/.MainActivity";
+        String bluetooth = "com.head.bt/.BtActivity";
+        // Maps is not installed: its slot stays empty instead of Waze moving up.
+        String[] slots = Shortcuts.positioned(java.util.Arrays.asList("", waze, spotify, bluetooth),
+                java.util.Arrays.asList(RADIO, waze, MAPS));
+        assertEquals("", slots[0]);
+        assertEquals(waze, slots[1]);
+        assertEquals(spotify, slots[2]);
+        assertEquals(bluetooth, slots[Shortcuts.BLUETOOTH_SLOT]);
+        assertEquals(RADIO, slots[4]);
+        assertEquals(MAPS, slots[5]);
+        assertEquals(Shortcuts.SLOTS, slots.length);
+    }
 }

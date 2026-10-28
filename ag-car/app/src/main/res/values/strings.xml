@@ -97,4 +97,9 @@
     <string name="look_night_short">Malam</string>
     <string name="weather_high">Tinggi %1$d°</string>
     <string name="weather_low">Rendah %1$d°</string>
+    <string name="dock_maps" translatable="false">Maps</string>
+    <string name="dock_waze" translatable="false">Waze</string>
+    <string name="dock_spotify" translatable="false">Spotify</string>
+    <string name="dock_bluetooth" translatable="false">Bluetooth</string>
+    <string name="not_installed">%1$s belum dipasang</string>
 </resources>

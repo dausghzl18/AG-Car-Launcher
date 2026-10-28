@@ -15,11 +15,16 @@ final class Shortcuts {
     static final int SLOTS = 6;
 
     /** Saved with the slots; a layout older than this gets the front row put in front once. */
-    static final int LAYOUT = 2;
+    static final int LAYOUT = 3;
 
-    /** The front row, in this order, when installed; the head unit's Bluetooth screen and radio follow. */
-    static final List<String> FRONT_PACKAGES = Arrays.asList(
+    /**
+     * The dock's first slots, as in the reference: Maps, Waze, Spotify, then the head unit's Bluetooth screen
+     * ({@link #BLUETOOTH_SLOT}). Each keeps its place: an app that isn't installed leaves its slot to a
+     * suggestion that offers it, rather than letting the next app move up.
+     */
+    static final List<String> DOCK_PACKAGES = Arrays.asList(
             "com.google.android.apps.maps", "com.waze", "com.spotify.music");
+    static final int BLUETOOTH_SLOT = 3, SUGGESTED = 4;
 
     /** On first start, after the front row, when installed. */
     static final List<String> MORE_PACKAGES = Arrays.asList(
@@ -75,6 +80,31 @@ final class Shortcuts {
         for (String c : components) {
             if (i == SLOTS) break;
             if (isComponent(c) && !Arrays.asList(slots).contains(c)) slots[i++] = c;
+        }
+        return slots;
+    }
+
+    /**
+     * {@code first} in place, slot for slot ("" where its app is missing), then {@code rest} in its own order in
+     * the slots after them, skipping anything already placed.
+     */
+    static String[] positioned(List<String> first, List<String> rest) {
+        String[] slots = decode(null);
+        List<String> placed = new ArrayList<>();
+        for (int i = 0; i < first.size() && i < SLOTS; i++) {
+            String c = first.get(i);
+            if (isComponent(c) && !placed.contains(c)) {
+                slots[i] = c;
+                placed.add(c);
+            }
+        }
+        int next = Math.min(first.size(), SLOTS);
+        for (String c : rest) {
+            if (next == SLOTS) break;
+            if (isComponent(c) && !placed.contains(c)) {
+                slots[next++] = c;
+                placed.add(c);
+            }
         }
         return slots;
     }
