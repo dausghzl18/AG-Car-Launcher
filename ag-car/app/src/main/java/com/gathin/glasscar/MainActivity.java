@@ -558,7 +558,17 @@ public class MainActivity extends Activity {
         int homeW = px(140), lookW = px(156);
         place(homePanel(), pad, sideY, homeW, sideH);
         int dockX = pad + homeW + gap;
-        place(dock(), dockX, dockY, laidW - pad - lookW - gap - dockX, dockH);
+        int dockW = laidW - pad - lookW - gap - dockX;
+        place(dock(), dockX, dockY, dockW, dockH);
+        // The small handle at the top of the dock, as in the reference: drawn only, it does nothing.
+        View handle = new View(this);
+        GradientDrawable bar = new GradientDrawable();
+        bar.setCornerRadius(px(3));
+        bar.setColor(look.ink(0x59));
+        handle.setBackground(bar);
+        handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int handleW = px(64);
+        place(handle, dockX + (dockW - handleW) / 2, dockY + px(7), handleW, Math.max(2, px(5)));
         place(lookPanel(), laidW - pad - lookW, sideY, lookW, sideH);
 
         // The map behind all the glass, the car in the middle of the space the panes leave open.
