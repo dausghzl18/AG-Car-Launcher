@@ -46,6 +46,8 @@ final class LiveMap extends View implements TileCache.Listener {
     private final boolean reducedMotion;
     private final Paint tilePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint ground = new Paint();
+    /** The outline of a tile not here yet: the map still visibly moves under the car while roads load. */
+    private final Paint gap = new Paint();
     private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint markerEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -73,6 +75,8 @@ final class LiveMap extends View implements TileCache.Listener {
     private boolean hasFix, stale = true, following = true, headingUp;
     private long lastFixAt;
     private float anchorFx = 0.5f, anchorFy = 0.5f;
+    /** Tiles on screen in the last frame, and how many of them were drawn: the status says loading, or why not. */
+    private int tilesWanted, tilesDrawn;
 
     LiveMap(Context context, TileCache cache, float u, boolean night, boolean reducedMotion) {
         super(context);
@@ -82,6 +86,8 @@ final class LiveMap extends View implements TileCache.Listener {
         this.reducedMotion = reducedMotion;
         cache.setListener(this);
         ground.setColor(night ? 0xFF10141E : 0xFF161C28);
+        gap.setColor(0x24FFFFFF);
+        gap.setStyle(Paint.Style.STROKE);
         tilePaint.setColorFilter(nightFilter(night ? 1f : 1.3f));
         marker.setColor(0xFF2BB5C8);
         markerEdge.setColor(0xFFFFFFFF);
@@ -156,6 +162,15 @@ final class LiveMap extends View implements TileCache.Listener {
 
     boolean following() {
         return following;
+    }
+
+    /** Whether the map is on screen at all (a place is known) and how much of it has come: 0 to 1. */
+    boolean showing() {
+        return hasFix;
+    }
+
+    float tilesShown() {
+        return tilesWanted == 0 ? 0f : tilesDrawn / (float) tilesWanted;
     }
 
     /** Carries the car, view and zoom over from the map this one replaces (a new look, or full screen). */
@@ -324,6 +339,8 @@ final class LiveMap extends View implements TileCache.Listener {
             bottom = Math.max(bottom, my);
         }
         int n = 1 << z;
+        int wanted = 0, drawn = 0;
+        gap.setStrokeWidth(Math.max(1f, u) / scale);
         int tx0 = (int) Math.floor((px + left) / TileMath.TILE), tx1 = (int) Math.floor((px + right) / TileMath.TILE);
         int ty0 = (int) Math.max(0, Math.floor((py + top) / TileMath.TILE));
         int ty1 = (int) Math.min(n - 1, Math.floor((py + bottom) / TileMath.TILE));
@@ -333,21 +350,28 @@ final class LiveMap extends View implements TileCache.Listener {
                 float l = (float) (tx * (double) TileMath.TILE - px), t = (float) (ty * (double) TileMath.TILE - py);
                 dst.set(l, t, l + TileMath.TILE, t + TileMath.TILE);
                 Bitmap b = cache.get(z, wx, ty);
+                wanted++;
                 if (b != null) {
                     canvas.drawBitmap(b, null, dst, tilePaint);
-                } else if (z > TileMath.MIN_ZOOM) {
-                    // Still on its way: the coarser tile's quarter, if that one is in memory.
-                    Bitmap parent = cache.peek(z - 1, wx >> 1, ty >> 1);
-                    if (parent != null) {
-                        int half = TileMath.TILE / 2;
-                        int sx = (wx & 1) * half, sy = (ty & 1) * half;
-                        src.set(sx, sy, sx + half, sy + half);
-                        canvas.drawBitmap(parent, src, dst, tilePaint);
-                    }
+                    drawn++;
+                    continue;
+                }
+                // Still on its way: the coarser tile's quarter, if that one is in memory.
+                Bitmap parent = z > TileMath.MIN_ZOOM ? cache.peek(z - 1, wx >> 1, ty >> 1) : null;
+                if (parent != null) {
+                    int half = TileMath.TILE / 2;
+                    int sx = (wx & 1) * half, sy = (ty & 1) * half;
+                    src.set(sx, sy, sx + half, sy + half);
+                    canvas.drawBitmap(parent, src, dst, tilePaint);
+                    drawn++;
+                } else {
+                    canvas.drawRect(dst, gap);
                 }
             }
         }
         canvas.restore();
+        tilesWanted = wanted;
+        tilesDrawn = drawn;
 
         // The car: where it is relative to the view's centre, turned with the map.
         double dx = (carX - cx) * world * scale, dy = (carY - cy) * world * scale;

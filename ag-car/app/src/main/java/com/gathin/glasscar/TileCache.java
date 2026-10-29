@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.LruCache;
 
 import java.io.File;
@@ -12,7 +13,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -25,6 +28,8 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.net.ssl.SSLException;
+
 /**
  * The live map's tiles: OpenStreetMap's own (tile.openstreetmap.org), under its tile usage policy. Only the
  * tiles on screen are asked for, never an area ahead of time; the app names itself in its User-Agent; each tile
@@ -32,18 +37,41 @@ import java.util.regex.Pattern;
  *
  * In memory, about 96 decoded tiles (12 MB as RGB_565); on disk, up to 50 MB, the oldest dropped first, so the
  * roads the car takes every day draw without the network. Two download threads; decoding is off the main thread.
+ *
+ * If OpenStreetMap refuses the app (HTTP 403 or 429, or its "Access blocked" picture, which comes as a 200 with an
+ * X-Blocked header and is never saved as a tile), the map moves to OpenStreetMap France's Humanitarian tiles, also
+ * free to use with credit, for the rest of the session. Why a tile failed is kept, logged under {@link #TAG} and
+ * shown on the status pill, so a head unit without USB debugging still says what is wrong.
  */
 final class TileCache {
 
-    static final String ATTRIBUTION = "© OpenStreetMap contributors";
-    private static final String URL = "https://tile.openstreetmap.org/%d/%d/%d.png";
+    static final String TAG = "AGCarMap";
+    /** Each tile server: its name, address, the credit its tiles must carry and the folder its tiles keep to. */
+    private static final String[][] PROVIDERS = {
+            {"OpenStreetMap", "https://tile.openstreetmap.org/%d/%d/%d.png", "© OpenStreetMap contributors", "osm"},
+            {"OSM France HOT", "https://a.tile.openstreetmap.fr/hot/%d/%d/%d.png",
+                    "© OpenStreetMap contributors · HOT, OSM France", "hot"},
+    };
     private static final long MIN_KEEP_MS = 7L * 24 * 3600_000;
     private static final long DISK_LIMIT = 50L << 20;
     /** After a failed download, tiles come from the disk only, for this long. */
     private static final long OFFLINE_BACKOFF_MS = 30_000;
 
+    /** Why the last download failed: none, no network, a secure connection that failed, a refusal, other. */
+    static final int OK = 0, NETWORK = 1, TLS = 2, REFUSED = 3, HTTP = 4;
+
     interface Listener {
         void onTileReady();
+    }
+
+    /** A server's answer that is not a tile. */
+    private static final class Failure extends IOException {
+        final int kind;
+
+        Failure(int kind, String message) {
+            super(message);
+            this.kind = kind;
+        }
     }
 
     private final File dir;
@@ -64,6 +92,8 @@ final class TileCache {
     /** Bumped when the map leaves the screen: downloads asked for before are dropped. */
     private volatile int generation;
     private volatile long offlineUntil;
+    private volatile int provider;
+    private volatile int failure = OK;
     private volatile String lastError = "";
     private volatile long diskBytes = -1;
     private volatile int downloaded, fromDisk;
@@ -71,7 +101,12 @@ final class TileCache {
     TileCache(File dir, String version) {
         this.dir = dir;
         userAgent = "AGCarLauncher/" + version + " (Android car head unit)";
-        pool.execute(this::trimDisk);
+        pool.execute(() -> {
+            // Tiles saved by 1.0 sit straight in the folder and may include OpenStreetMap's "blocked" picture.
+            File[] old = dir.listFiles((d, name) -> name.matches("\\d+"));
+            if (old != null) for (File f : old) deleteAll(f);
+            trimDisk();
+        });
     }
 
     void setListener(Listener l) {
@@ -118,10 +153,33 @@ final class TileCache {
         return System.currentTimeMillis() < offlineUntil;
     }
 
+    /** Why tiles last failed to download ({@link #NETWORK} and so on), or {@link #OK} once one has come. */
+    int failure() {
+        return failure;
+    }
+
+    String lastError() {
+        return lastError;
+    }
+
+    String providerName() {
+        return PROVIDERS[provider][0];
+    }
+
+    String attribution() {
+        return PROVIDERS[provider][2];
+    }
+
+    /** Asked for again now, not after the wait: the person tapped to try again. */
+    void retryNow() {
+        offlineUntil = 0;
+        missing.clear();
+    }
+
     /** For the map info screen. */
     String stats() {
         long disk = diskBytes;
-        return memory.size() / (TileMath.TILE * TileMath.TILE * 2) + " in memory, " + (disk < 0 ? "?" : String.format(java.util.Locale.US,
+        return providerName() + "; " + memory.size() / (TileMath.TILE * TileMath.TILE * 2) + " in memory, " + (disk < 0 ? "?" : String.format(java.util.Locale.US,
                 "%.1f MB", disk / 1048576.0)) + " on disk; this session " + downloaded + " downloaded, " + fromDisk
                 + " from disk" + (lastError.isEmpty() ? "" : "; last error: " + lastError);
     }
@@ -129,21 +187,24 @@ final class TileCache {
     // ---- Loading, on a pool thread ----
 
     private void load(int z, int x, int y, long k) {
-        File png = new File(dir, z + "/" + x + "/" + y + ".png");
-        File meta = new File(dir, z + "/" + x + "/" + y + ".meta");
+        int from = provider;
+        String path = PROVIDERS[from][3] + "/" + z + "/" + x + "/" + y;
+        File png = new File(dir, path + ".png");
+        File meta = new File(dir, path + ".meta");
         String[] m = readMeta(meta); // expiry millis, ETag
         long expires = m == null ? 0 : parseLong(m[0]);
         String etag = m == null || m.length < 2 ? null : m[1];
         boolean fresh = png.exists() && System.currentTimeMillis() < expires;
         if (!fresh && !offline()) {
             try {
-                download(z, x, y, png, meta, png.exists() ? etag : null);
+                download(z, x, y, png, meta, png.exists() ? etag : null, from);
+                if (failure != OK) Log.i(TAG, "tiles load again from " + PROVIDERS[from][0]);
+                failure = OK;
             } catch (IOException e) {
-                lastError = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
-                offlineUntil = System.currentTimeMillis() + OFFLINE_BACKOFF_MS;
+                failed(e, from, z, x, y);
             }
         }
-        if (!png.exists()) return;
+        if (!png.exists() || from != provider) return;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inPreferredConfig = Bitmap.Config.RGB_565;
         Bitmap b = BitmapFactory.decodeFile(png.getPath(), o);
@@ -162,8 +223,33 @@ final class TileCache {
         if (l != null) main.post(l::onTileReady);
     }
 
-    private void download(int z, int x, int y, File png, File meta, String etag) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(String.format(java.util.Locale.US, URL, z, x, y))
+    private void failed(IOException e, int from, int z, int x, int y) {
+        int kind = e instanceof Failure ? ((Failure) e).kind
+                : e instanceof SSLException ? TLS
+                : e instanceof UnknownHostException || e instanceof SocketTimeoutException
+                        || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException ? NETWORK
+                : HTTP;
+        String error = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        // Logged when the reason changes, not once a tile: a dead network would otherwise fill the log.
+        if (kind != failure || !error.equals(lastError)) {
+            Log.w(TAG, PROVIDERS[from][0] + " tile " + z + "/" + x + "/" + y + " failed: " + error);
+        }
+        lastError = error;
+        failure = kind;
+        if (kind == REFUSED && from + 1 < PROVIDERS.length && from == provider) {
+            provider = from + 1;
+            missing.clear();
+            memory.evictAll();
+            Log.w(TAG, "switching map tiles to " + PROVIDERS[provider][0]);
+            Listener l = listener;
+            if (l != null) main.post(l::onTileReady);
+            return; // asked of the next server straight away
+        }
+        offlineUntil = System.currentTimeMillis() + OFFLINE_BACKOFF_MS;
+    }
+
+    private void download(int z, int x, int y, File png, File meta, String etag, int from) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(String.format(java.util.Locale.US, PROVIDERS[from][1], z, x, y))
                 .openConnection();
         c.setConnectTimeout(8_000);
         c.setReadTimeout(8_000);
@@ -171,6 +257,10 @@ final class TileCache {
         if (etag != null) c.setRequestProperty("If-None-Match", etag);
         try {
             int code = c.getResponseCode();
+            String blocked = c.getHeaderField("X-Blocked");
+            if (blocked != null || code == HttpURLConnection.HTTP_FORBIDDEN || code == 429 || code == 418) {
+                throw new Failure(REFUSED, "HTTP " + code + (blocked == null ? "" : " " + blocked));
+            }
             long keep = keepFor(c.getHeaderField("Cache-Control"));
             String newTag = c.getHeaderField("ETag");
             if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
@@ -181,7 +271,7 @@ final class TileCache {
                 missing.add(key(z, x, y));
                 return;
             }
-            if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
+            if (code != HttpURLConnection.HTTP_OK) throw new Failure(HTTP, "HTTP " + code);
             File parent = png.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("can't save");
             File part = new File(png.getPath() + ".part");
@@ -256,6 +346,12 @@ final class TileCache {
             }
         }
         diskBytes = total;
+    }
+
+    private static void deleteAll(File f) {
+        File[] list = f.listFiles();
+        if (list != null) for (File c : list) deleteAll(c);
+        f.delete();
     }
 
     private static void collect(File d, List<File> into) {

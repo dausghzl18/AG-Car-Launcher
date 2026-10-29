@@ -49,6 +49,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.util.Log;
 import android.util.TypedValue;
 import android.graphics.Outline;
 import android.view.Gravity;
@@ -137,6 +138,10 @@ public class MainActivity extends Activity {
             R.drawable.ic_bluetooth};
     /** No new fix for this long: the speed is no longer known. */
     private static final long FIX_STALE_MS = 5000;
+    /** The head unit's clock this far from the GPS's: secure connections, and so the map tiles, fail. */
+    private static final long CLOCK_WRONG_MS = 10 * 60_000L;
+    /** Shown next to the map's credit on this test build only, so the build on the car can be told apart. */
+    private static final String BUILD_MARK = "LIVE MAP FIX";
 
     private FrameLayout root;
     private Typeface font;
@@ -216,8 +221,11 @@ public class MainActivity extends Activity {
     private LinearLayout prayerRow;
     private TileCache tileCache;
     private LiveMap liveMap;
-    private TextView mapStatus, mapSpeed;
+    private TextView mapStatus, mapSpeed, mapCredit;
     private View recenterButton;
+    /** The clock disagrees with the GPS's time: what a failed secure connection most likely means in a car. */
+    private boolean clockWrong;
+    private int fixCount;
     private boolean mapHeadingUp;
     private Location lastLocation;
     private int satellitesUsed = -1, satellitesSeen;
@@ -313,6 +321,7 @@ public class MainActivity extends Activity {
         public void onLocationChanged(Location location) {
             lastFix = SystemClock.elapsedRealtime();
             lastLocation = location;
+            logFix(location);
             onPlace(location);
             setGauge(location.hasSpeed() ? location.getSpeed() * 3.6f : 0f);
             if (liveMap != null) liveMap.onFix(location);
@@ -352,13 +361,7 @@ public class MainActivity extends Activity {
         lookMode = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_LOOK, Look.AUTO);
         loadPlace();
         mapHeadingUp = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_MAP_HEADING, false);
-        String version = "?";
-        try {
-            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            // Only names the app in the map's requests.
-        }
-        tileCache = new TileCache(new File(getCacheDir(), "tiles"), version);
+        tileCache = new TileCache(new File(getCacheDir(), "tiles"), versionName());
         root = new FrameLayout(this);
         root.setClipChildren(false); // the glass panes cast their shadows outside their bounds
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
@@ -646,7 +649,7 @@ public class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER_VERTICAL);
         status.setBackground(mapGlass(px(28)));
         status.setPadding(px(12), 0, px(22), 0);
-        status.setOnClickListener(v -> askLocation());
+        status.setOnClickListener(v -> onStatusTap());
         btIcon = statusIcon(Settings.ACTION_BLUETOOTH_SETTINGS);
         status.addView(btIcon);
         wifiIcon = statusIcon(Settings.ACTION_WIFI_SETTINGS);
@@ -696,7 +699,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         alp.rightMargin = laidW - rightX + gap;
         alp.topMargin = dockY - px(28);
-        root.addView(attribution(), alp);
+        mapCredit = attribution();
+        root.addView(mapCredit, alp);
 
         refreshTiles();
         refreshCards();
@@ -1553,10 +1557,13 @@ public class MainActivity extends Activity {
             locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, speedListener,
                     Looper.getMainLooper());
             listening = true;
+            fixCount = 0;
+            Log.i(TileCache.TAG, "GPS updates started, providers on: " + locations.getProviders(true));
             lastFix = 0;
             setGauge(-1f);
             handler.postDelayed(staleCheck, 1000);
         } catch (SecurityException | IllegalArgumentException e) {
+            Log.w(TileCache.TAG, "GPS updates refused: " + e);
             return;
         }
         try {
@@ -2062,7 +2069,7 @@ public class MainActivity extends Activity {
     /** OpenStreetMap's credit, which its tiles must carry, on the map and never under anything. */
     private TextView attribution() {
         TextView t = new TextView(this);
-        t.setText(TileCache.ATTRIBUTION);
+        t.setText(credit());
         style(t, 12, font, look.day ? 0xFF333333 : 0xFFDDDDDD);
         GradientDrawable back = new GradientDrawable();
         back.setColor(look.day ? 0xB3FFFFFF : 0xB3000000);
@@ -2085,10 +2092,15 @@ public class MainActivity extends Activity {
         if (liveMap != null) liveMap.recenter();
     }
 
-    /** Why the map shows no live car, if it doesn't: no permission, location off, no fix yet, or no internet. */
+    /**
+     * Why the map shows no live car, or no roads, if it doesn't: no permission, location off, no fix yet, the
+     * clock wrong, or the tiles failing and why. "Saved map" only while saved tiles are really on screen.
+     */
     private void updateMapStatus() {
         if (mapStatus == null) return;
         String text = null;
+        boolean noRoads = liveMap != null && liveMap.showing() && liveMap.tilesShown() == 0f;
+        int failure = tileCache.failure();
         if (!hasLocation()) {
             text = getString(R.string.map_allow);
         } else if (!gpsOn()) {
@@ -2096,11 +2108,63 @@ public class MainActivity extends Activity {
         } else if (fixStale()) {
             text = satellitesUsed >= 0 ? getString(R.string.map_waiting_sats, satellitesUsed, satellitesSeen)
                     : getString(R.string.map_waiting);
+        } else if (clockWrong && (noRoads || failure == TileCache.TLS)) {
+            text = getString(R.string.map_clock);
+        } else if (noRoads && failure != TileCache.OK) {
+            text = getString(failure == TileCache.NETWORK ? R.string.map_fail_network
+                    : failure == TileCache.TLS ? R.string.map_fail_tls
+                    : failure == TileCache.REFUSED ? R.string.map_fail_refused : R.string.map_fail_other);
+        } else if (noRoads) {
+            text = getString(R.string.map_loading);
         } else if (tileCache.offline()) {
             text = getString(R.string.map_offline);
         }
         mapStatus.setText(text);
         mapStatus.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        if (mapCredit != null) {
+            String credit = credit();
+            if (!credit.contentEquals(mapCredit.getText())) mapCredit.setText(credit);
+        }
+    }
+
+    /** The tiles' credit, which they must carry, and this build's mark. */
+    private String credit() {
+        return tileCache.attribution() + " · " + BUILD_MARK;
+    }
+
+    /** The status pill: a failed map is tried again (or the clock opened), else location is asked for. */
+    private void onStatusTap() {
+        if (hasLocation() && gpsOn() && clockWrong) {
+            startOrToast(new Intent(Settings.ACTION_DATE_SETTINGS));
+        } else if (hasLocation() && gpsOn() && tileCache.failure() != TileCache.OK) {
+            Log.i(TileCache.TAG, "map retried by tap");
+            tileCache.retryNow();
+            if (liveMap != null) liveMap.invalidate();
+        } else {
+            askLocation();
+        }
+        updateMapStatus();
+    }
+
+    /**
+     * Each fix's provider, accuracy, age and speed in the log: the first five, then one every 30, so the map can be
+     * checked against the real GPS from logcat. Also compares the head unit's clock with the GPS's time.
+     */
+    private void logFix(Location l) {
+        long skew = System.currentTimeMillis() - l.getTime();
+        boolean wrong = LocationManager.GPS_PROVIDER.equals(l.getProvider()) && Math.abs(skew) > CLOCK_WRONG_MS;
+        if (wrong != clockWrong) {
+            clockWrong = wrong;
+            Log.w(TileCache.TAG, "head unit clock " + (wrong ? "is " + skew / 1000 + " s off GPS time" : "agrees with GPS time"));
+        }
+        if (fixCount++ < 5 || fixCount % 30 == 0) {
+            Log.i(TileCache.TAG, String.format(Locale.US, "fix #%d %s %.5f,%.5f ±%.0f m, %.0f km/h, %.0f°, clock %+d s, "
+                            + "map following %s, tiles %.0f%% %s",
+                    fixCount, l.getProvider(), l.getLatitude(), l.getLongitude(), l.getAccuracy(),
+                    l.hasSpeed() ? l.getSpeed() * 3.6f : 0f, l.getBearing(), skew / 1000,
+                    liveMap != null && liveMap.following(), liveMap == null ? 0f : liveMap.tilesShown() * 100,
+                    tileCache.failure() == TileCache.OK ? "ok" : tileCache.lastError()));
+        }
     }
 
     private void showMapMenu() {
@@ -2144,12 +2208,22 @@ public class MainActivity extends Activity {
         }
         lines.add(getString(R.string.info_tiles, getString(tileCache.offline() ? R.string.info_offline
                 : R.string.info_online), tileCache.stats()));
+        if (clockWrong) lines.add(getString(R.string.info_clock));
+        lines.add(BUILD_MARK + " · " + getString(R.string.info_build, versionName()));
         TextView body = new TextView(this);
         body.setText(TextUtils.join("\n", lines));
         body.setLineSpacing(px(6), 1f);
         style(body, 18, font, 0xDDFFFFFF);
         panel.addView(body);
         panel.addView(action(getString(R.string.cancel), v -> dismissDialog()), actionParams(px(16)));
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?"; // names the app in the map's requests, and in Map info
+        }
     }
 
     // ---- Actions ----

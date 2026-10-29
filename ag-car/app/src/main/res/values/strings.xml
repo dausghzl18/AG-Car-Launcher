@@ -75,6 +75,12 @@
     <string name="map_waiting">Menunggu GPS…</string>
     <string name="map_waiting_sats">Menunggu GPS · satelit %1$d/%2$d</string>
     <string name="map_offline">Luar talian · peta tersimpan</string>
+    <string name="map_loading">Memuatkan peta…</string>
+    <string name="map_fail_network">Peta gagal: tiada internet. Tekan untuk cuba lagi</string>
+    <string name="map_fail_tls">Peta gagal: sambungan selamat. Semak tarikh &amp; masa</string>
+    <string name="map_fail_refused">Peta gagal: pelayan peta menolak. Tekan untuk cuba lagi</string>
+    <string name="map_fail_other">Peta gagal: ralat pelayan. Tekan untuk cuba lagi</string>
+    <string name="map_clock">Tarikh &amp; masa unit salah. Tekan untuk betulkan</string>
     <string name="map_menu">Peta</string>
     <string name="map_info">Maklumat peta</string>
     <string name="info_android">Android %1$s (API %2$d) · %3$s %4$s</string>
@@ -85,7 +91,9 @@
     <string name="info_no_satellites">Satelit GPS: belum ada laporan</string>
     <string name="info_fix">Isyarat terakhir: %1$s, %2$d s lalu, ±%3$d m, %4$d km/j, arah %5$d°</string>
     <string name="info_no_fix">Isyarat terakhir: belum ada</string>
-    <string name="info_tiles">Jubin peta (OpenStreetMap, %1$s): %2$s</string>
+    <string name="info_tiles">Jubin peta (%1$s): %2$s</string>
+    <string name="info_clock">Jam unit berbeza lebih 10 minit daripada masa GPS: sambungan selamat (peta, cuaca) akan gagal</string>
+    <string name="info_build">versi %1$s</string>
     <string name="info_online">dalam talian</string>
     <string name="info_offline">luar talian, jubin tersimpan sahaja</string>
     <string name="speed_kmh">%1$d km/j</string>
