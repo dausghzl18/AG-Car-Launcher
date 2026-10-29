@@ -8,8 +8,9 @@ skrin di bawah panel kaca gelap.
   <img src="releases/screenshots/AG-Car-Launcher-v1.0-auto-siang.png" width="49%" alt="AG Car Launcher, mod Auto waktu siang">
 </p>
 
-- **Muat turun:** [Release v1.0](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.0)
-  (`AG-Car-Launcher-v1.0.apk`, Android 8 atau lebih baharu)
+- **Muat turun:** [Release v1.1](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.1)
+  (`AG-Car-Launcher-v1.1.apk`, Android 8 atau lebih baharu). Baharu dalam v1.1: peta jalan raya kini dimuatkan
+  pada head unit yang hotspot atau SIMnya memberi IPv6 yang tidak berfungsi.
 - **Cara pasang, dengan gambar:** [ag-car/PANDUAN-PASANG.md](ag-car/PANDUAN-PASANG.md)
 - **Kod dan cara bina:** [ag-car/](ag-car/README.md)
 

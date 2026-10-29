@@ -9,13 +9,20 @@ it runs on Android 8 (API 26) and newer. The design follows
 [`reference/Premium Night-Map Car Dashboard UI.png`](../reference/).
 
 **Installing on a head unit, step by step with pictures (Malay):** [PANDUAN-PASANG.md](PANDUAN-PASANG.md).
-The APK is attached to the [v1.0 release](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.0).
+The APK is attached to the [v1.1 release](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.1).
+
+**New in 1.1:** the map loads on head units whose hotspot or SIM hands out IPv6 that goes nowhere. Tiles are
+fetched over IPv4 first (`TileHttp`), the status pill says why the map is missing if it is (loading, no
+internet, secure connection, refused, server error, or the head unit's clock off the GPS time), "saved map"
+shows only when saved tiles are on screen, and Map info shows where tiles came from. Problems are logged
+under the logcat tag `AGCarMap`. 1.1 installs over 1.0 and keeps its settings.
 
 ## The screen
 
 - **The map** fills the screen behind everything: OpenStreetMap tiles drawn by the app itself (no map library),
   darkened at night, following the car from the GPS. Drag it to look around; ◎ brings it back; the arrow button
-  turns it with the car or keeps north up. Hold it for Map info.
+  turns it with the car or keeps north up. Hold it for Map info. If OpenStreetMap refuses the app, it moves to
+  OSM France's Humanitarian tiles, with their credit.
 - **Left**: the clock, the date and the place's name (from the head unit's geocoder when it has one, otherwise
   hidden); the weather (Open-Meteo) with today's high and low; the five prayer times, the next one in gold.
 - **Right**: Bluetooth on/off, Wi-Fi connected or not, the supply voltage (only when Android reports a real
@@ -43,4 +50,4 @@ cd ag-car
 ```
 
 The APK is `app/build/outputs/apk/debug/app-debug.apk`; the release copy is kept in
-`../releases/AG-Car-Launcher-v1.0.apk`.
+`../releases/AG-Car-Launcher-v1.1.apk`.

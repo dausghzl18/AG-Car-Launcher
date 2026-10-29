@@ -16,8 +16,8 @@ cuaca, waktu solat, muzik, navigasi dan dock aplikasi.
 
 - Head unit Android **8 atau lebih baharu** (contohnya firmware "Android 13 / V13"), skrin landskap.
   Ia direka untuk 1280x720 dan RAM 2 GB, tetapi berfungsi pada saiz skrin lain juga.
-- Fail **`AG-Car-Launcher-v1.0.apk`** (kira-kira 220 KB), dari halaman
-  [Release v1.0](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.0).
+- Fail **`AG-Car-Launcher-v1.1.apk`** (kira-kira 140 KB), dari halaman
+  [Release v1.1](https://github.com/dausghzl18/AG-Car-Launcher/releases/tag/v1.1).
 - Pemacu USB, **atau** internet pada head unit untuk memuat turun terus.
 
 Aplikasi ini **tidak** menukar tetapan kereta, tidak menyentuh MCU, CAN bus, radio, kamera undur atau butang
@@ -26,12 +26,12 @@ stereng, dan tidak membuang apa-apa aplikasi. Pelancar asal kereta kekal seperti
 ## 1. Dapatkan fail APK
 
 **Cara A: pemacu USB**
-1. Di komputer, muat turun `AG-Car-Launcher-v1.0.apk` dari halaman Release v1.0.
+1. Di komputer, muat turun `AG-Car-Launcher-v1.1.apk` dari halaman Release v1.1.
 2. Salin fail itu ke pemacu USB.
 3. Cucuk pemacu USB pada port USB head unit.
 
 **Cara B: muat turun terus**
-1. Pada head unit, buka pelayar web dan muat turun fail APK dari halaman Release v1.0.
+1. Pada head unit, buka pelayar web dan muat turun fail APK dari halaman Release v1.1.
    Repositori ini peribadi, jadi anda perlu log masuk ke GitHub dahulu.
 
 ## 2. Benarkan pemasangan dari pengurus fail
@@ -49,7 +49,7 @@ Pada sesetengah head unit, skrin ini terus keluar bila anda membuka APK. Tekan *
 ## 3. Pasang aplikasi
 
 1. Buka **Fail / File Manager**, pergi ke pemacu USB atau folder **Downloads**, dan tekan
-   **AG-Car-Launcher-v1.0.apk**.
+   **AG-Car-Launcher-v1.1.apk**.
 2. Jika keluar amaran tentang aplikasi tidak diketahui, tekan **Teruskan** (*Continue*).
 
    <img src="docs/panduan/02-amaran.png" width="70%" alt="Amaran keselamatan sebelum memasang">
@@ -61,6 +61,9 @@ Pada sesetengah head unit, skrin ini terus keluar bila anda membuka APK. Tekan *
 4. Bila keluar **Aplikasi dipasang** (*App installed*), tekan **Buka** (*Open*).
 
    <img src="docs/panduan/04-siap.png" width="70%" alt="Aplikasi sudah dipasang">
+
+**Sudah ada v1.0?** Pasang v1.1 terus di atasnya; tidak perlu membuang v1.0 dahulu. Tetapan, dock dan
+pilihan anda kekal.
 
 ## 4. Benarkan lokasi
 
@@ -151,9 +154,13 @@ pada head unit berubah. Jika ia skrin utama, Android akan kembali ke pelancar as
 
 | Masalah | Penyelesaian |
 |---|---|
-| "Aplikasi tidak dipasang" | Pastikan head unit Android 8 atau lebih baharu. Jika versi lama aplikasi ini ada, buang dahulu kemudian pasang semula. |
+| "Aplikasi tidak dipasang" | Pastikan head unit Android 8 atau lebih baharu. v1.1 dipasang terus di atas v1.0; jika masih gagal, buang versi lama dahulu kemudian pasang semula. |
 | APK tidak boleh dibuka | Benarkan pengurus fail memasang aplikasi (langkah 2). |
 | Peta kosong atau "Menunggu GPS…" | Pastikan lokasi dihidupkan dan kereta di kawasan terbuka. Peta perlu internet untuk kawasan yang belum pernah dilalui. |
+| "Peta gagal: tiada internet" | Sambung Wi-Fi atau hotspot telefon, kemudian tekan pil status untuk cuba lagi. Tekan lama peta → **Maklumat peta** menunjukkan ralat terakhir. |
+| "Tarikh & masa unit salah" atau "Peta gagal: sambungan selamat" | Tekan pil status dan betulkan tarikh dan masa head unit. |
+| "Peta gagal: pelayan peta menolak" | Peta bertukar sendiri ke pelayan kedua. Jika mesej kekal, tekan pil status untuk cuba lagi kemudian. |
+| "Memuatkan peta…" | Jalan raya sedang dimuat turun; grid samar bergerak di bawah kereta sehingga ia siap. |
 | Cuaca "tiada internet" | Sambung Wi-Fi atau hotspot telefon, kemudian tekan kad cuaca. |
 | Lagu atau arah tidak keluar | Benarkan akses notifikasi (langkah 5). Arah hanya keluar selepas **Mula** ditekan dalam aplikasi navigasi. |
 | Aplikasi terhenti | Buka semula. Ralat akan dipaparkan pada skrin supaya boleh difoto dan dilaporkan. |
