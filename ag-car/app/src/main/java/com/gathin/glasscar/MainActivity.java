@@ -140,8 +140,6 @@ public class MainActivity extends Activity {
     private static final long FIX_STALE_MS = 5000;
     /** The head unit's clock this far from the GPS's: secure connections, and so the map tiles, fail. */
     private static final long CLOCK_WRONG_MS = 10 * 60_000L;
-    /** Shown next to the map's credit on this test build only, so the build on the car can be told apart. */
-    private static final String BUILD_MARK = "LIVE MAP FIX";
 
     private FrameLayout root;
     private Typeface font;
@@ -2127,9 +2125,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The tiles' credit, which they must carry, and this build's mark. */
+    /** The tiles' credit, which they must carry. */
     private String credit() {
-        return tileCache.attribution() + " · " + BUILD_MARK;
+        return tileCache.attribution();
     }
 
     /** The status pill: a failed map is tried again (or the clock opened), else location is asked for. */
@@ -2209,7 +2207,7 @@ public class MainActivity extends Activity {
         lines.add(getString(R.string.info_tiles, getString(tileCache.offline() ? R.string.info_offline
                 : R.string.info_online), tileCache.stats()));
         if (clockWrong) lines.add(getString(R.string.info_clock));
-        lines.add(BUILD_MARK + " · " + getString(R.string.info_build, versionName()));
+        lines.add(getString(R.string.info_build, versionName()));
         TextView body = new TextView(this);
         body.setText(TextUtils.join("\n", lines));
         body.setLineSpacing(px(6), 1f);
