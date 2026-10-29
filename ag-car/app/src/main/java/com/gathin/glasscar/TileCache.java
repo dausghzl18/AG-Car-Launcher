@@ -10,24 +10,25 @@ import android.util.LruCache;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
-import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
 
 /**
@@ -41,7 +42,8 @@ import javax.net.ssl.SSLException;
  * If OpenStreetMap refuses the app (HTTP 403 or 429, or its "Access blocked" picture, which comes as a 200 with an
  * X-Blocked header and is never saved as a tile), the map moves to OpenStreetMap France's Humanitarian tiles, also
  * free to use with credit, for the rest of the session. Why a tile failed is kept, logged under {@link #TAG} and
- * shown on the status pill, so a head unit without USB debugging still says what is wrong.
+ * shown on the status pill, so a head unit without USB debugging still says what is wrong. Tiles come through
+ * {@link TileHttp}, IPv4 first: on a hotspot whose IPv6 goes nowhere, Android's own connection never got a tile.
  */
 final class TileCache {
 
@@ -84,6 +86,7 @@ final class TileCache {
         }
     };
     private final ExecutorService pool = Executors.newFixedThreadPool(2);
+    private final TileHttp http = new TileHttp(HttpsURLConnection.getDefaultHostnameVerifier(), 5_000, 8_000);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Long> pending = Collections.synchronizedSet(new HashSet<>());
     /** Tiles the server doesn't have (404), not asked for again this session. */
@@ -146,6 +149,7 @@ final class TileCache {
     void close() {
         cancel();
         pool.shutdownNow();
+        http.closeAll();
         memory.evictAll();
     }
 
@@ -179,7 +183,8 @@ final class TileCache {
     /** For the map info screen. */
     String stats() {
         long disk = diskBytes;
-        return providerName() + "; " + memory.size() / (TileMath.TILE * TileMath.TILE * 2) + " in memory, " + (disk < 0 ? "?" : String.format(java.util.Locale.US,
+        String via = http.lastAddress();
+        return providerName() + (via.isEmpty() ? "" : " via " + via) + "; " + memory.size() / (TileMath.TILE * TileMath.TILE * 2) + " in memory, " + (disk < 0 ? "?" : String.format(java.util.Locale.US,
                 "%.1f MB", disk / 1048576.0)) + " on disk; this session " + downloaded + " downloaded, " + fromDisk
                 + " from disk" + (lastError.isEmpty() ? "" : "; last error: " + lastError);
     }
@@ -249,48 +254,37 @@ final class TileCache {
     }
 
     private void download(int z, int x, int y, File png, File meta, String etag, int from) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(String.format(java.util.Locale.US, PROVIDERS[from][1], z, x, y))
-                .openConnection();
-        c.setConnectTimeout(8_000);
-        c.setReadTimeout(8_000);
-        c.setRequestProperty("User-Agent", userAgent);
-        if (etag != null) c.setRequestProperty("If-None-Match", etag);
-        try {
-            int code = c.getResponseCode();
-            String blocked = c.getHeaderField("X-Blocked");
-            if (blocked != null || code == HttpURLConnection.HTTP_FORBIDDEN || code == 429 || code == 418) {
-                throw new Failure(REFUSED, "HTTP " + code + (blocked == null ? "" : " " + blocked));
-            }
-            long keep = keepFor(c.getHeaderField("Cache-Control"));
-            String newTag = c.getHeaderField("ETag");
-            if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                writeMeta(meta, keep, newTag != null ? newTag : etag);
-                return;
-            }
-            if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                missing.add(key(z, x, y));
-                return;
-            }
-            if (code != HttpURLConnection.HTTP_OK) throw new Failure(HTTP, "HTTP " + code);
-            File parent = png.getParentFile();
-            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("can't save");
-            File part = new File(png.getPath() + ".part");
-            long size = 0;
-            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
-                byte[] buf = new byte[8192];
-                for (int n; (n = in.read(buf)) > 0; ) {
-                    out.write(buf, 0, n);
-                    size += n;
-                }
-            }
-            if (!part.renameTo(png)) throw new IOException("can't save");
-            writeMeta(meta, keep, newTag);
-            downloaded++;
-            if (diskBytes >= 0) diskBytes += size;
-            if (diskBytes > DISK_LIMIT) trimDisk();
-        } finally {
-            c.disconnect();
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("User-Agent", userAgent);
+        if (etag != null) headers.put("If-None-Match", etag);
+        TileHttp.Response r = http.get(String.format(java.util.Locale.US, PROVIDERS[from][1], z, x, y), headers);
+        int code = r.code;
+        String blocked = r.header("X-Blocked");
+        if (blocked != null || code == HttpURLConnection.HTTP_FORBIDDEN || code == 429 || code == 418) {
+            throw new Failure(REFUSED, "HTTP " + code + (blocked == null ? "" : " " + blocked));
         }
+        long keep = keepFor(r.header("Cache-Control"));
+        String newTag = r.header("ETag");
+        if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+            writeMeta(meta, keep, newTag != null ? newTag : etag);
+            return;
+        }
+        if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+            missing.add(key(z, x, y));
+            return;
+        }
+        if (code != HttpURLConnection.HTTP_OK) throw new Failure(HTTP, "HTTP " + code);
+        File parent = png.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("can't save");
+        File part = new File(png.getPath() + ".part");
+        try (OutputStream out = new FileOutputStream(part)) {
+            out.write(r.body);
+        }
+        if (!part.renameTo(png)) throw new IOException("can't save");
+        writeMeta(meta, keep, newTag);
+        downloaded++;
+        if (diskBytes >= 0) diskBytes += r.body.length;
+        if (diskBytes > DISK_LIMIT) trimDisk();
     }
 
     private static final Pattern MAX_AGE = Pattern.compile("max-age=(\\d+)");
